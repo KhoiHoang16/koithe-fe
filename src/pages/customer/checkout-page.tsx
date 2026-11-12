@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useNavigate, Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -33,6 +34,7 @@ import { tableApi } from '@/features/tables/api/table-api';
 import { useTableSessionStore } from '@/features/tables/stores/table-session-store';
 import { ApiError } from '@/shared/api/http-client';
 import { savePaymentSession } from '@/features/payment/services/payment-session';
+import { promotionApi, computeBestInvoiceDiscount } from '@/features/promotions/api/promotion-api';
 import { CheckoutStepper } from '@/components/common/checkout-stepper';
 import type { ServiceType } from '@/shared/types/order.types';
 
@@ -154,8 +156,17 @@ export function CheckoutPage() {
 
   // Tính phí ship: Miễn phí nếu là Đến lấy, hoặc đơn giao hàng >= 150.000₫
   const shippingFee = 0;
-  // Ưu đãi hóa đơn tự động (Happy Hour: đơn từ 200.000₫ giảm 15%, tối đa 50.000₫)
-  const invoiceDiscount = subtotal >= 200000 ? Math.min(50000, Math.round(subtotal * 0.15)) : 0;
+  // Lấy danh sách chương trình khuyến mãi hóa đơn đang hoạt động từ backend
+  const { data: activePromotions } = useQuery({
+    queryKey: ['invoice-promotions', 'active'],
+    queryFn: () => promotionApi.getActiveInvoicePromotions(),
+    staleTime: 60 * 1000,
+  });
+
+  const { discount: invoiceDiscount, programName: invoicePromoName } = useMemo(
+    () => computeBestInvoiceDiscount(activePromotions, subtotal),
+    [activePromotions, subtotal],
+  );
   const finalTotal = Math.max(0, getTotal(shippingFee) - invoiceDiscount);
 
   const onSubmit = async (data: CheckoutFormData) => {
@@ -639,7 +650,7 @@ export function CheckoutPage() {
                   {invoiceDiscount > 0 && (
                     <div className="flex justify-between text-emerald-700 font-bold">
                       <span className="flex items-center gap-1">
-                        <Sparkles className="h-3.5 w-3.5 text-emerald-600" /> Ưu đãi hóa đơn (Happy Hour -15%)
+                        <Sparkles className="h-3.5 w-3.5 text-emerald-600" /> {invoicePromoName ? `Ưu đãi hóa đơn (${invoicePromoName})` : 'Ưu đãi hóa đơn'}
                       </span>
                       <span>-{formatVND(invoiceDiscount)}</span>
                     </div>

@@ -1,3 +1,5 @@
+export type ProgramStatusType = 'SAP_DIEN_RA' | 'DANG_DIEN_RA' | 'TAM_NGUNG' | 'HET_HAN';
+
 export interface PromotionProgram {
   id: number;
   tenChuongTrinh: string;
@@ -5,6 +7,7 @@ export interface PromotionProgram {
   ngayBatDau: string;
   ngayKetThuc: string;
   dangHoatDong: boolean;
+  trangThai?: ProgramStatusType;
 }
 export interface ManagedVoucher {
   id: number;
@@ -89,9 +92,21 @@ export function programDates(start: string, end: string) {
 }
 export function programStatus(program: PromotionProgram | undefined, now = Date.now()) {
   if (!program) return 'Chưa có thông tin chương trình';
+  if (program.trangThai) {
+    switch (program.trangThai) {
+      case 'TAM_NGUNG':
+        return 'Tạm ngưng';
+      case 'SAP_DIEN_RA':
+        return 'Sắp diễn ra';
+      case 'HET_HAN':
+        return 'Hết hạn';
+      case 'DANG_DIEN_RA':
+        return 'Đang diễn ra';
+    }
+  }
+  if (now > Date.parse(program.ngayKetThuc)) return 'Hết hạn';
   if (!program.dangHoatDong) return 'Tạm ngưng';
   if (now < Date.parse(program.ngayBatDau)) return 'Sắp diễn ra';
-  if (now > Date.parse(program.ngayKetThuc)) return 'Hết hạn';
   return 'Đang diễn ra';
 }
 export function validateVoucher(input: VoucherInput): VoucherInput {

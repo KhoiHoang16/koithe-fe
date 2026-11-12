@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -22,12 +22,86 @@ import { ConfirmDeleteDialog } from '@/shared/components/overlay/confirm-delete-
 import { CheckoutStepper } from '@/components/common/checkout-stepper';
 import { useCartStore } from '@/shared/stores/cart-store';
 import { useAuthStore } from '@/shared/stores/auth-store';
-import { promotionApi } from '@/features/promotions/api/promotion-api';
+import { promotionApi, computeBestInvoiceDiscount } from '@/features/promotions/api/promotion-api';
 import { catalogApi } from '@/features/catalog/api/catalog-api';
 import type { Product } from '@/shared/types/catalog.types';
 
 function formatVND(amount: number) {
   return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
+}
+
+interface CartItemQuantityStepperProps {
+  itemId: string;
+  quantity: number;
+  onUpdateDelta: (id: string, delta: number) => void;
+  onSetQuantity: (id: string, qty: number) => void;
+}
+
+function CartItemQuantityStepper({
+  itemId,
+  quantity,
+  onUpdateDelta,
+  onSetQuantity,
+}: CartItemQuantityStepperProps) {
+  const [val, setVal] = useState(String(quantity));
+
+  useEffect(() => {
+    setVal(String(quantity));
+  }, [quantity]);
+
+  const commitValue = () => {
+    const parsed = parseInt(val, 10);
+    if (!parsed || parsed < 1) {
+      setVal(String(quantity));
+    } else {
+      const clamped = Math.min(999, parsed);
+      setVal(String(clamped));
+      if (clamped !== quantity) {
+        onSetQuantity(itemId, clamped);
+      }
+    }
+  };
+
+  return (
+    <div className="flex items-center border border-stone-200 rounded-xl p-0.5 bg-stone-50 shrink-0">
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        onClick={() => onUpdateDelta(itemId, -1)}
+        className="h-7 w-7 rounded-lg hover:bg-stone-200/60 cursor-pointer"
+        aria-label="Giảm số lượng"
+      >
+        <Minus className="h-3 w-3" />
+      </Button>
+      <input
+        type="text"
+        inputMode="numeric"
+        pattern="[0-9]*"
+        value={val}
+        onChange={(e) => {
+          const cleaned = e.target.value.replace(/\D/g, '');
+          setVal(cleaned);
+        }}
+        onBlur={commitValue}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            (e.target as HTMLInputElement).blur();
+          }
+        }}
+        className="w-9 text-center font-bold text-xs text-stone-800 bg-transparent border-0 focus:outline-none focus:ring-1 focus:ring-primary/40 rounded py-0.5"
+        aria-label="Nhập số lượng món"
+      />
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        onClick={() => onUpdateDelta(itemId, 1)}
+        className="h-7 w-7 rounded-lg hover:bg-stone-200/60 cursor-pointer"
+        aria-label="Tăng số lượng"
+      >
+        <Plus className="h-3 w-3" />
+      </Button>
+    </div>
+  );
 }
 
 export function CartPage() {
@@ -38,6 +112,7 @@ export function CartPage() {
     addItem,
     removeItem,
     updateQuantity,
+    setItemQuantity,
     clearCart,
     applyVoucher,
     appliedVoucher,
@@ -54,8 +129,17 @@ export function CartPage() {
   const subtotal = getSubtotal();
   // Miễn phí vận chuyển cho tất cả đơn hàng
   const shippingFee = 0;
-  // Ưu đãi hóa đơn tự động (Happy Hour: đơn từ 200.000₫ giảm 15%, tối đa 50.000₫)
-  const invoiceDiscount = subtotal >= 200000 ? Math.min(50000, Math.round(subtotal * 0.15)) : 0;
+  // Lấy danh sách chương trình khuyến mãi hóa đơn đang hoạt động từ backend
+  const { data: activePromotions } = useQuery({
+    queryKey: ['invoice-promotions', 'active'],
+    queryFn: () => promotionApi.getActiveInvoicePromotions(),
+    staleTime: 60 * 1000,
+  });
+
+  const { discount: invoiceDiscount, programName: invoicePromoName } = useMemo(
+    () => computeBestInvoiceDiscount(activePromotions, subtotal),
+    [activePromotions, subtotal],
+  );
   const finalTotal = Math.max(0, getTotal(shippingFee) - invoiceDiscount);
 
   // Lấy danh sách sản phẩm gợi ý
@@ -293,27 +377,12 @@ export function CartPage() {
                         {/* Bottom: Stepper & Price Calculation */}
                         <div className="flex items-center justify-between mt-3.5 pt-3 border-t border-stone-100">
                           {/* Quantity Stepper */}
-                          <div className="flex items-center border border-stone-200 rounded-xl p-0.5 bg-stone-50 shrink-0">
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              onClick={() => updateQuantity(item.id, -1)}
-                              className="h-7 w-7 rounded-lg hover:bg-stone-200/60 cursor-pointer"
-                            >
-                              <Minus className="h-3 w-3" />
-                            </Button>
-                            <span className="w-7 text-center font-bold text-xs text-stone-800">
-                              {item.quantity}
-                            </span>
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              onClick={() => updateQuantity(item.id, 1)}
-                              className="h-7 w-7 rounded-lg hover:bg-stone-200/60 cursor-pointer"
-                            >
-                              <Plus className="h-3 w-3" />
-                            </Button>
-                          </div>
+                          <CartItemQuantityStepper
+                            itemId={item.id}
+                            quantity={item.quantity}
+                            onUpdateDelta={updateQuantity}
+                            onSetQuantity={setItemQuantity}
+                          />
 
                           {/* Item Total Price */}
                           <div className="text-right">
@@ -467,7 +536,7 @@ export function CartPage() {
                 {invoiceDiscount > 0 && (
                   <div className="flex justify-between text-emerald-600 font-semibold">
                     <span className="flex items-center gap-1">
-                      <Sparkles className="h-3.5 w-3.5" /> Ưu đãi hóa đơn (Happy Hour -15%)
+                      <Sparkles className="h-3.5 w-3.5" /> {invoicePromoName ? `Ưu đãi hóa đơn (${invoicePromoName})` : 'Ưu đãi hóa đơn'}
                     </span>
                     <span>-{formatVND(invoiceDiscount)}</span>
                   </div>

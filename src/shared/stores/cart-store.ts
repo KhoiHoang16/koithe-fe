@@ -40,6 +40,7 @@ interface CartState {
   addItem: (item: Omit<CartItem, 'id'>) => Promise<void>;
   removeItem: (id: string) => Promise<void>;
   updateQuantity: (id: string, delta: number) => Promise<void>;
+  setItemQuantity: (id: string, quantity: number) => Promise<void>;
   clearCart: () => Promise<void>;
   applyVoucher: (voucher: Voucher | null, discountAmount: number) => void;
   setGuestCartToken: (token: string | null) => void;
@@ -96,6 +97,19 @@ export const useCartStore = create<CartState>()(
           await cartApi.removeItem(Number(id));
         } else {
           await cartApi.updateItem(Number(id), { quantity: newQuantity });
+        }
+        const cart = await cartApi.getCurrent();
+        if (cart.cartToken && typeof localStorage !== 'undefined') { localStorage.setItem('guest_cart_token', cart.cartToken); }
+        set({ items: mapCartItems(cart), guestCartToken: cart.cartToken || readGuestCartToken() });
+      },
+
+      setItemQuantity: async (id, quantity) => {
+        const target = get().items.find((item) => item.id === id);
+        if (!target) return;
+        if (quantity <= 0) {
+          await cartApi.removeItem(Number(id));
+        } else {
+          await cartApi.updateItem(Number(id), { quantity });
         }
         const cart = await cartApi.getCurrent();
         if (cart.cartToken && typeof localStorage !== 'undefined') { localStorage.setItem('guest_cart_token', cart.cartToken); }

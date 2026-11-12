@@ -89,10 +89,17 @@ function ProgramForm({
             />
           </label>
         </div>
-        <label className="flex items-center gap-2">
-          <input type="checkbox" name="active" defaultChecked={program?.dangHoatDong ?? false} />
-          Cho phép hoạt động
-        </label>
+        <div>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" name="active" defaultChecked={program?.dangHoatDong ?? false} />
+            Cho phép hoạt động
+          </label>
+          {program && program.trangThai === 'HET_HAN' && (
+            <p className="text-xs text-amber-600 mt-1">
+              * Lưu ý: Chương trình này đã quá ngày kết thúc (Hết hạn). Hãy cập nhật Ngày kết thúc nếu bạn muốn tiếp tục áp dụng.
+            </p>
+          )}
+        </div>
       </fieldset>
       {validation && <PromotionError error={validation} />}
       {!!error && <PromotionError error={error} />}
@@ -207,7 +214,21 @@ export function ProgramManagement() {
                       <td className="p-3">{program.moTa || '—'}</td>
                       <td className="p-3">{when(program.ngayBatDau)}</td>
                       <td className="p-3">{when(program.ngayKetThuc)}</td>
-                      <td className="p-3">{programStatus(program, now)}</td>
+                      <td className="p-3">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
+                            program.trangThai === 'DANG_DIEN_RA'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : program.trangThai === 'TAM_NGUNG'
+                              ? 'bg-stone-100 text-stone-700'
+                              : program.trangThai === 'HET_HAN'
+                              ? 'bg-rose-100 text-rose-800'
+                              : 'bg-blue-100 text-blue-800'
+                          }`}
+                        >
+                          {programStatus(program, now)}
+                        </span>
+                      </td>
                       <td className="p-3">
                         <div className="flex gap-2">
                           <Button

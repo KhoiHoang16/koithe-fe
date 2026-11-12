@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, useMemo, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   FileSpreadsheet,
@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import { useAuthStore } from '@/shared/stores/auth-store';
 import { Button } from '@/shared/components/ui/button';
 import { reportApi } from '../api/report-api';
+import { orderApi } from '@/features/orders/api/order-api';
 import {
   presetRange,
   validateRange,
@@ -37,6 +38,15 @@ export function ReportDashboard() {
     retry: false,
   });
 
+  // Lấy danh sách đơn hàng để tính toán các chỉ số F&B chuyên sâu (Doanh thu gộp, Giảm giá, AOV, Khung giờ)
+  const ordersQuery = useQuery({
+    queryKey: ['admin', 'orders', 'all-for-dashboard-metrics'],
+    queryFn: () => orderApi.getOrders({ size: 2000 }),
+    enabled: allowed,
+  });
+
+  const allOrders = ordersQuery.data || [];
+
   function choose(value: ReportPreset) {
     const next = presetRange(value);
     setRange(next);
@@ -58,8 +68,77 @@ export function ReportDashboard() {
     }
   }
 
-  if (!allowed) return <p role="alert">Bạn không có quyền xem báo cáo.</p>;
   const report = query.data;
+
+  // Tính toán các chỉ số kinh doanh chuẩn F&B từ các đơn hàng trong khoảng thời gian chọn
+  const {
+    grossSales,
+    totalDiscount,
+    cancelledOrdersCount,
+    cancelledLoss,
+    cancelledRate,
+    aov,
+    cupsPerOrder,
+    hourlyStats,
+  } = useMemo(() => {
+    const fromStr = range.from;
+    const toStr = range.to;
+
+    const inRange = allOrders.filter((o) => {
+      const d = o.createdAt ? o.createdAt.slice(0, 10) : '';
+      return d >= fromStr && d <= toStr;
+    });
+
+    const completed = inRange.filter((o) => o.trangThai !== 'CANCELLED');
+    const cancelled = inRange.filter((o) => o.trangThai === 'CANCELLED');
+
+    const gross = completed.reduce((s, o) => s + (o.tongTienHang || 0), 0);
+    const disc = completed.reduce((s, o) => s + (o.giamGia || 0), 0);
+    const net = completed.reduce((s, o) => s + (o.tongThanhToan || 0), 0);
+    const cLoss = cancelled.reduce((s, o) => s + (o.tongThanhToan || o.tongTienHang || 0), 0);
+    const cRate = inRange.length > 0 ? (cancelled.length / inRange.length) * 100 : 0;
+
+    const finalNet = report?.revenue ?? net;
+    const finalOrders = report?.orders ?? completed.length;
+    const finalCups =
+      report?.cups ??
+      completed.reduce((s, o) => s + (o.chiTietList?.reduce((c, i) => c + i.soLuong, 0) || 1), 0);
+
+    const avgOrderVal = finalOrders > 0 ? finalNet / finalOrders : 0;
+    const cupsPerOrd = finalOrders > 0 ? (finalCups / finalOrders).toFixed(1) : '0';
+
+    // Khung giờ từ 07:00 đến 22:00
+    const hours = Array.from({ length: 16 }, (_, i) => {
+      const h = i + 7;
+      return {
+        hour: `${String(h).padStart(2, '0')}:00`,
+        revenue: 0,
+        orders: 0,
+      };
+    });
+
+    completed.forEach((o) => {
+      const h = new Date(o.createdAt).getHours();
+      if (h >= 7 && h <= 22) {
+        const idx = h - 7;
+        hours[idx].revenue += o.tongThanhToan;
+        hours[idx].orders += 1;
+      }
+    });
+
+    return {
+      grossSales: gross > 0 ? gross : (report?.revenue || 0) + disc,
+      totalDiscount: disc,
+      cancelledOrdersCount: cancelled.length,
+      cancelledLoss: cLoss,
+      cancelledRate: cRate,
+      aov: avgOrderVal,
+      cupsPerOrder: cupsPerOrd,
+      hourlyStats: hours,
+    };
+  }, [allOrders, range.from, range.to, report]);
+
+  if (!allowed) return <p role="alert">Bạn không có quyền xem báo cáo.</p>;
 
   // Xuất file Excel báo cáo theo khoảng ngày
   const handleExportRangeExcel = () => {
@@ -169,8 +248,12 @@ export function ReportDashboard() {
               {(
                 [
                   ['today', 'Hôm nay'],
+                  ['yesterday', 'Hôm qua'],
                   ['week', '7 ngày qua'],
                   ['month', 'Tháng này'],
+                  ['last_month', 'Tháng trước'],
+                  ['this_quarter', 'Quý này'],
+                  ['year', 'Năm nay'],
                 ] as const
               ).map(([value, label]) => (
                 <Button
@@ -180,7 +263,7 @@ export function ReportDashboard() {
                   variant={preset === value ? 'default' : 'outline'}
                   aria-pressed={preset === value}
                   onClick={() => choose(value)}
-                  className="text-xs font-medium"
+                  className="text-xs font-medium cursor-pointer"
                 >
                   {label}
                 </Button>
@@ -216,7 +299,7 @@ export function ReportDashboard() {
                 />
               </label>
 
-              <Button type="submit" size="sm" className="text-xs font-bold">
+              <Button type="submit" size="sm" className="text-xs font-bold cursor-pointer">
                 Tính tổng tiền & Báo cáo
               </Button>
             </form>
@@ -234,8 +317,8 @@ export function ReportDashboard() {
           </p>
 
           {query.isPending ? (
-            <div role="status" className="grid gap-4 sm:grid-cols-3" aria-label="Đang tải báo cáo">
-              {[1, 2, 3].map((n) => (
+            <div role="status" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-label="Đang tải báo cáo">
+              {[1, 2, 3, 4].map((n) => (
                 <div key={n} className="h-28 animate-pulse rounded-xl bg-muted" />
               ))}
               <p className="text-xs text-muted-foreground">Đang tính toán doanh thu...</p>
@@ -256,18 +339,89 @@ export function ReportDashboard() {
                   </p>
                 )}
 
-                {/* 3 Metric Cards */}
-                <div className="grid gap-4 sm:grid-cols-3">
-                  {[
-                    ['Tổng doanh thu hóa đơn', money(report.revenue)],
-                    ['Tổng số đơn hàng', count(report.orders)],
-                    ['Tổng số ly đã bán', count(report.cups)],
-                  ].map(([label, value]) => (
-                    <div key={label} className="min-w-0 rounded-xl border bg-card p-5 shadow-2xs">
-                      <p className="text-xs font-semibold text-muted-foreground">{label}</p>
-                      <p className="mt-1.5 break-words text-2xl font-black text-primary">{value}</p>
+                {/* 4 Professional F&B Metric Cards */}
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  {/* Card 1: Doanh thu thực thu */}
+                  <div className="min-w-0 rounded-xl border bg-card p-4 shadow-2xs space-y-1.5">
+                    <div className="text-xs font-semibold text-muted-foreground flex items-center justify-between">
+                      <span>Thực thu (Net Revenue)</span>
+                      <span className="text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded font-bold">Thực nhận</span>
                     </div>
-                  ))}
+                    <p className="break-words text-2xl font-black text-primary">{money(report.revenue)}</p>
+                    <div className="text-[11px] text-muted-foreground pt-1.5 border-t space-y-0.5">
+                      <div className="flex justify-between">
+                        <span>Tiền hàng (Gross):</span>
+                        <span className="font-semibold text-foreground">{money(grossSales)}</span>
+                      </div>
+                      <div className="flex justify-between text-amber-600 font-medium">
+                        <span>Khuyến mãi / Giảm:</span>
+                        <span>-{money(totalDiscount)}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Card 2: Đơn hàng hoàn thành & Hủy */}
+                  <div className="min-w-0 rounded-xl border bg-card p-4 shadow-2xs space-y-1.5">
+                    <div className="text-xs font-semibold text-muted-foreground flex items-center justify-between">
+                      <span>Đơn thành công</span>
+                      <span className="text-[10px] text-primary bg-primary/10 border border-primary/20 px-1.5 py-0.5 rounded font-bold">Hoàn tất</span>
+                    </div>
+                    <p className="break-words text-2xl font-black text-foreground">
+                      {count(report.orders)} <span className="text-sm font-semibold text-muted-foreground">đơn</span>
+                    </p>
+                    <div className="text-[11px] text-muted-foreground pt-1.5 border-t space-y-0.5">
+                      <div className="flex justify-between">
+                        <span>Đơn bị hủy:</span>
+                        <span className={`font-semibold ${cancelledOrdersCount > 0 ? 'text-destructive' : 'text-foreground'}`}>
+                          {cancelledOrdersCount} đơn ({cancelledRate.toFixed(1)}%)
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-destructive">
+                        <span>Thất thoát đơn hủy:</span>
+                        <span className="font-semibold">-{money(cancelledLoss)}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Card 3: Giá trị trung bình đơn (AOV) */}
+                  <div className="min-w-0 rounded-xl border bg-card p-4 shadow-2xs space-y-1.5">
+                    <div className="text-xs font-semibold text-muted-foreground flex items-center justify-between">
+                      <span>Giá trị TB đơn (AOV)</span>
+                      <span className="text-[10px] text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded font-bold">Chỉ số F&B</span>
+                    </div>
+                    <p className="break-words text-2xl font-black text-blue-600">{money(aov)}</p>
+                    <div className="text-[11px] text-muted-foreground pt-1.5 border-t space-y-0.5">
+                      <div className="flex justify-between">
+                        <span>Định mức món/đơn:</span>
+                        <span className="font-semibold text-foreground">{cupsPerOrder} ly / đơn</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Hiệu suất bán hàng:</span>
+                        <span className="text-emerald-600 font-semibold">{report.orders > 0 ? 'Tốt' : '—'}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Card 4: Tổng số ly đã bán */}
+                  <div className="min-w-0 rounded-xl border bg-card p-4 shadow-2xs space-y-1.5">
+                    <div className="text-xs font-semibold text-muted-foreground flex items-center justify-between">
+                      <span>Tổng số ly đã bán</span>
+                      <span className="text-[10px] text-purple-700 bg-purple-50 border border-purple-200 px-1.5 py-0.5 rounded font-bold">Sản lượng</span>
+                    </div>
+                    <p className="break-words text-2xl font-black text-purple-600">
+                      {count(report.cups)} <span className="text-sm font-semibold text-muted-foreground">ly</span>
+                    </p>
+                    <div className="text-[11px] text-muted-foreground pt-1.5 border-t space-y-0.5">
+                      <div className="flex justify-between">
+                        <span>Kênh bán hàng:</span>
+                        <span className="font-semibold text-foreground">{report.channels.length} kênh hoạt động</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Bán chạy nhất:</span>
+                        <span className="font-semibold text-foreground truncate max-w-32">{report.topProducts[0]?.name || '—'}</span>
+                      </div>
+                    </div>
+                  </div>
                 </div>
 
                 {report.orders === 0 && report.revenue === 0 && report.cups === 0 && (
@@ -277,7 +431,7 @@ export function ReportDashboard() {
                 )}
 
                 <div className="print:hidden">
-                  <ReportCharts report={report} />
+                  <ReportCharts report={report} hourlyData={hourlyStats} />
                 </div>
 
                 {/* Top 5 Best Sellers */}

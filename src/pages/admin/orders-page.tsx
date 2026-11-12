@@ -574,62 +574,6 @@ export function OrdersPage() {
                 </div>
               </div>
 
-              {/* Customer & Payment Sub-grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="bg-muted/40 p-3 rounded-xl space-y-1">
-                  <div className="font-bold text-foreground flex items-center gap-1.5 mb-1">
-                    <User className="h-3.5 w-3.5 text-primary" /> Khách hàng
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground">Họ tên:</span>{' '}
-                    <span className="font-semibold">{selectedOrder.khachHangTen || 'Khách lẻ'}</span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground">SĐT:</span>{' '}
-                    <span className="font-semibold">{selectedOrder.soDienThoai || '—'}</span>
-                  </div>
-                  {selectedOrder.diaChiGiaoHang && (
-                    <div className="break-words">
-                      <span className="text-muted-foreground">Nhận tại:</span>{' '}
-                      <span>{selectedOrder.diaChiGiaoHang}</span>
-                    </div>
-                  )}
-                </div>
-
-                <div className="bg-muted/40 p-3 rounded-xl space-y-1">
-                  <div className="font-bold text-foreground flex items-center gap-1.5 mb-1">
-                    <Store className="h-3.5 w-3.5 text-primary" /> Phục vụ & Thanh toán
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground">Hình thức:</span>{' '}
-                    <span className="font-semibold">
-                      {selectedOrder.loaiDonHang === 'DELIVERY'
-                        ? 'Giao hàng'
-                        : selectedOrder.loaiDonHang === 'TAKEAWAY'
-                          ? 'Mang đi'
-                          : `Tại bàn ${selectedOrder.soBan || ''}`}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground">Phương thức:</span>{' '}
-                    <span className="font-semibold">{selectedOrder.phuongThucThanhToan}</span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground">TT Thanh toán:</span>{' '}
-                    <span
-                      className={`font-bold ${selectedOrder.trangThaiThanhToan === 'SUCCESS'
-                        ? 'text-emerald-600'
-                        : 'text-amber-600'
-                        }`}
-                    >
-                      {selectedOrder.trangThaiThanhToan === 'SUCCESS'
-                        ? 'Đã thanh toán'
-                        : 'Chưa thanh toán'}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
               {/* CTHD Items Table */}
               <div className="space-y-2">
                 <div className="font-bold text-xs flex items-center justify-between">
@@ -695,6 +639,62 @@ export function OrdersPage() {
                   <span className="text-primary text-base">
                     {formatVND(selectedOrder.tongThanhToan)}
                   </span>
+                </div>
+              </div>
+
+              {/* Customer & Payment Sub-grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t">
+                <div className="bg-muted/40 p-3 rounded-xl space-y-1">
+                  <div className="font-bold text-foreground flex items-center gap-1.5 mb-1">
+                    <User className="h-3.5 w-3.5 text-primary" /> Khách hàng
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">Họ tên:</span>{' '}
+                    <span className="font-semibold">{selectedOrder.khachHangTen || 'Khách lẻ'}</span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">SĐT:</span>{' '}
+                    <span className="font-semibold">{selectedOrder.soDienThoai || '—'}</span>
+                  </div>
+                  {selectedOrder.diaChiGiaoHang && (
+                    <div className="break-words">
+                      <span className="text-muted-foreground">Nhận tại:</span>{' '}
+                      <span>{selectedOrder.diaChiGiaoHang}</span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="bg-muted/40 p-3 rounded-xl space-y-1">
+                  <div className="font-bold text-foreground flex items-center gap-1.5 mb-1">
+                    <Store className="h-3.5 w-3.5 text-primary" /> Phục vụ & Thanh toán
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">Hình thức:</span>{' '}
+                    <span className="font-semibold">
+                      {selectedOrder.loaiDonHang === 'DELIVERY'
+                        ? 'Giao hàng'
+                        : selectedOrder.loaiDonHang === 'TAKEAWAY'
+                          ? 'Mang đi'
+                          : `Tại bàn ${selectedOrder.soBan || ''}`}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">Phương thức:</span>{' '}
+                    <span className="font-semibold">{selectedOrder.phuongThucThanhToan}</span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">TT Thanh toán:</span>{' '}
+                    <span
+                      className={`font-bold ${selectedOrder.trangThaiThanhToan === 'SUCCESS'
+                        ? 'text-emerald-600'
+                        : 'text-amber-600'
+                        }`}
+                    >
+                      {selectedOrder.trangThaiThanhToan === 'SUCCESS'
+                        ? 'Đã thanh toán'
+                        : 'Chưa thanh toán'}
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>

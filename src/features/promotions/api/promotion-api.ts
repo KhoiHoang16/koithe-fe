@@ -35,6 +35,19 @@ interface BackendValidateResponse {
   thongDiep: string;
 }
 
+export interface ActiveInvoicePromotion {
+  id: number;
+  maChuongTrinh: string;
+  tenChuongTrinh: string;
+  moTa?: string;
+  ngayBatDau: string;
+  ngayKetThuc: string;
+  donHangToiThieu: number;
+  loaiGiamGia: 'TIEN_CO_DINH' | 'PHAN_TRAM';
+  giaTriGiam: number;
+  mucGiamToiDa?: number;
+}
+
 function mapDiscountType(type: BackendVoucher['loaiGiamGia']): VoucherDiscountType {
   return type === 'PHAN_TRAM' ? 'PERCENT' : 'FIXED';
 }
@@ -108,7 +121,68 @@ export const promotionApi = {
   deleteVoucher: async (id: number): Promise<void> => {
     await httpClient.delete(`/vouchers/${id}`);
   },
+
+  getActiveInvoicePromotions: async (): Promise<ActiveInvoicePromotion[]> => {
+    const list = (await httpClient.get('/invoice-promotions/active')) as unknown as ActiveInvoicePromotion[];
+    return Array.isArray(list) ? list : [];
+  },
 };
+
+export interface BestInvoiceDiscountResult {
+  discount: number;
+  program: ActiveInvoicePromotion | null;
+  programName?: string;
+}
+
+export function computeBestInvoiceDiscount(
+  promotions: ActiveInvoicePromotion[] | undefined | null,
+  subtotal: number,
+): BestInvoiceDiscountResult {
+  if (!promotions || promotions.length === 0 || subtotal <= 0) {
+    return { discount: 0, program: null };
+  }
+
+  const now = new Date();
+  let maxDiscount = 0;
+  let bestProgram: ActiveInvoicePromotion | null = null;
+
+  for (const promo of promotions) {
+    const start = new Date(promo.ngayBatDau);
+    const end = new Date(promo.ngayKetThuc);
+    if (now < start || now > end) {
+      continue;
+    }
+
+    const minOrder = Number(promo.donHangToiThieu ?? 0);
+    if (subtotal < minOrder) {
+      continue;
+    }
+
+    let discount = 0;
+    const value = Number(promo.giaTriGiam ?? 0);
+    if (promo.loaiGiamGia === 'TIEN_CO_DINH') {
+      discount = value;
+    } else if (promo.loaiGiamGia === 'PHAN_TRAM') {
+      discount = Math.round((subtotal * value) / 100);
+      const cap = promo.mucGiamToiDa != null ? Number(promo.mucGiamToiDa) : 0;
+      if (cap > 0) {
+        discount = Math.min(discount, cap);
+      }
+    }
+
+    discount = Math.min(discount, subtotal);
+    if (discount > maxDiscount) {
+      maxDiscount = discount;
+      bestProgram = promo;
+    }
+  }
+
+  return {
+    discount: maxDiscount,
+    program: bestProgram,
+    programName: bestProgram?.tenChuongTrinh,
+  };
+}
 
 // Adapter quản trị riêng; giữ nguyên API áp dụng voucher ở luồng khách hàng.
 export const promotionManagementApi = {

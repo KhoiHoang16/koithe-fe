@@ -87,7 +87,23 @@ export function ProductDetailPage() {
     return currentVariant.giaBan + toppingTotal;
   }, [currentVariant, selectedToppings]);
 
-  const totalPrice = unitPrice * quantity;
+  const totalPrice = unitPrice * Math.max(1, quantity);
+
+  const handleQuantityInputChange = (val: string) => {
+    const cleaned = val.replace(/\D/g, '');
+    if (cleaned === '') {
+      setQuantity(0);
+    } else {
+      const parsed = parseInt(cleaned, 10);
+      setQuantity(Math.min(999, parsed));
+    }
+  };
+
+  const handleQuantityBlur = () => {
+    if (quantity < 1) {
+      setQuantity(1);
+    }
+  };
 
   const handleToppingToggle = (topping: { id: number; tenTopping: string; giaBan: number }) => {
     setSelectedToppings((prev) => {
@@ -102,6 +118,7 @@ export function ProductDetailPage() {
 
   const handleAddToCart = async () => {
     if (!product) return;
+    const finalQuantity = Math.max(1, quantity);
 
     try {
       await addItem({
@@ -114,11 +131,11 @@ export function ProductDetailPage() {
         sugarLevel,
         iceLevel,
         toppings: selectedToppings,
-        quantity,
+        quantity: finalQuantity,
         note,
       });
 
-      toast.success(`Đã thêm ${quantity}x ${product.tenSanPham} vào giỏ hàng!`, {
+      toast.success(`Đã thêm ${finalQuantity}x ${product.tenSanPham} vào giỏ hàng!`, {
         action: {
           label: 'Xem giỏ hàng',
           onClick: () => navigate('/cart'),
@@ -378,16 +395,32 @@ export function ProductDetailPage() {
                     size="icon-sm"
                     onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                     disabled={quantity <= 1}
-                    className="h-9 w-9 rounded-lg hover:bg-stone-200/60"
+                    className="h-9 w-9 rounded-lg hover:bg-stone-200/60 cursor-pointer"
+                    aria-label="Giảm số lượng"
                   >
                     <Minus className="h-3.5 w-3.5" />
                   </Button>
-                  <span className="w-9 text-center font-bold text-sm text-stone-800">{quantity}</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    value={quantity === 0 ? '' : quantity}
+                    onChange={(e) => handleQuantityInputChange(e.target.value)}
+                    onBlur={handleQuantityBlur}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        (e.target as HTMLInputElement).blur();
+                      }
+                    }}
+                    className="w-10 text-center font-bold text-sm text-stone-800 bg-transparent border-0 focus:outline-none focus:ring-1 focus:ring-primary/40 rounded py-0.5"
+                    aria-label="Nhập số lượng sản phẩm"
+                  />
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    onClick={() => setQuantity((q) => q + 1)}
-                    className="h-9 w-9 rounded-lg hover:bg-stone-200/60"
+                    onClick={() => setQuantity((q) => Math.min(999, Math.max(1, q) + 1))}
+                    className="h-9 w-9 rounded-lg hover:bg-stone-200/60 cursor-pointer"
+                    aria-label="Tăng số lượng"
                   >
                     <Plus className="h-3.5 w-3.5" />
                   </Button>
@@ -417,16 +450,32 @@ export function ProductDetailPage() {
               size="icon-sm"
               onClick={() => setQuantity((q) => Math.max(1, q - 1))}
               disabled={quantity <= 1}
-              className="h-8 w-8 rounded-lg"
+              className="h-8 w-8 rounded-lg cursor-pointer"
+              aria-label="Giảm số lượng"
             >
               <Minus className="h-3.5 w-3.5" />
             </Button>
-            <span className="w-8 text-center font-bold text-xs">{quantity}</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={quantity === 0 ? '' : quantity}
+              onChange={(e) => handleQuantityInputChange(e.target.value)}
+              onBlur={handleQuantityBlur}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  (e.target as HTMLInputElement).blur();
+                }
+              }}
+              className="w-9 text-center font-bold text-xs text-stone-800 bg-transparent border-0 focus:outline-none focus:ring-1 focus:ring-primary/40 rounded py-0.5"
+              aria-label="Nhập số lượng sản phẩm"
+            />
             <Button
               variant="ghost"
               size="icon-sm"
-              onClick={() => setQuantity((q) => q + 1)}
-              className="h-8 w-8 rounded-lg"
+              onClick={() => setQuantity((q) => Math.min(999, Math.max(1, q) + 1))}
+              className="h-8 w-8 rounded-lg cursor-pointer"
+              aria-label="Tăng số lượng"
             >
               <Plus className="h-3.5 w-3.5" />
             </Button>
