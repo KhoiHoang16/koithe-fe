@@ -35,6 +35,74 @@ export interface ProgramInput {
   dangHoatDong: boolean;
 }
 export type VoucherInput = Omit<ManagedVoucher, 'id' | 'soLuotDaDung'>;
+
+export interface ManagedInvoicePromotion {
+  id: number;
+  maChuongTrinh: number;
+  donHangToiThieu: number;
+  loaiGiamGia: 'PHAN_TRAM' | 'TIEN_CO_DINH';
+  giaTriGiam: number;
+  mucGiamToiDa: number | null;
+}
+
+export type InvoicePromotionInput = Omit<ManagedInvoicePromotion, 'id'>;
+
+export interface ManagedProductPromotion {
+  id: number;
+  maChuongTrinh: number;
+  maSanPham: number | null;
+  maDanhMuc: number | null;
+  loaiGiamGia: 'PHAN_TRAM' | 'TIEN_CO_DINH';
+  giaTriGiam: number;
+}
+
+export type ProductPromotionInput = Omit<ManagedProductPromotion, 'id'>;
+
+export function validateInvoicePromotion(input: InvoicePromotionInput): InvoicePromotionInput {
+  if (!Number.isSafeInteger(input.maChuongTrinh) || input.maChuongTrinh <= 0)
+    throw new Error('Cần chọn chương trình khuyến mãi.');
+  if (!['PHAN_TRAM', 'TIEN_CO_DINH'].includes(input.loaiGiamGia))
+    throw new Error('Loại giảm giá không hợp lệ.');
+  if (!Number.isFinite(input.giaTriGiam) || input.giaTriGiam <= 0)
+    throw new Error('Giá trị giảm phải lớn hơn 0.');
+  if (input.loaiGiamGia === 'PHAN_TRAM' && input.giaTriGiam > 100)
+    throw new Error('Giá trị giảm theo % không được vượt quá 100%.');
+  for (const value of [
+    input.donHangToiThieu,
+    input.mucGiamToiDa,
+    input.loaiGiamGia === 'TIEN_CO_DINH' ? input.giaTriGiam : 0,
+  ]) {
+    if (value !== null && (!Number.isSafeInteger(value) || value < 0))
+      throw new Error('Số tiền phải là số nguyên không âm trong giới hạn cho phép.');
+  }
+  return { ...input };
+}
+
+export function validateProductPromotion(input: ProductPromotionInput): ProductPromotionInput {
+  if (!Number.isSafeInteger(input.maChuongTrinh) || input.maChuongTrinh <= 0)
+    throw new Error('Cần chọn chương trình khuyến mãi.');
+  const hasProduct = input.maSanPham !== null && Number.isSafeInteger(input.maSanPham) && input.maSanPham > 0;
+  const hasCategory = input.maDanhMuc !== null && Number.isSafeInteger(input.maDanhMuc) && input.maDanhMuc > 0;
+  if (!hasProduct && !hasCategory)
+    throw new Error('Vui lòng chọn ít nhất một Sản phẩm hoặc một Danh mục áp dụng.');
+  if (!['PHAN_TRAM', 'TIEN_CO_DINH'].includes(input.loaiGiamGia))
+    throw new Error('Loại giảm giá không hợp lệ.');
+  if (!Number.isFinite(input.giaTriGiam) || input.giaTriGiam <= 0)
+    throw new Error('Giá trị giảm phải lớn hơn 0.');
+  if (input.loaiGiamGia === 'PHAN_TRAM' && input.giaTriGiam > 100)
+    throw new Error('Giá trị giảm theo % không được vượt quá 100%.');
+  if (
+    input.loaiGiamGia === 'TIEN_CO_DINH' &&
+    (!Number.isSafeInteger(input.giaTriGiam) || input.giaTriGiam < 0)
+  ) {
+    throw new Error('Số tiền giảm phải là số nguyên dương.');
+  }
+  return {
+    ...input,
+    maSanPham: hasProduct ? input.maSanPham : null,
+    maDanhMuc: hasCategory ? input.maDanhMuc : null,
+  };
+}
 export function sameProgram(a: PromotionProgram, b: PromotionProgram) {
   return (
     a.id === b.id &&

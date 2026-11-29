@@ -1,12 +1,18 @@
 import { httpClient, api } from '@/shared/api/http-client';
 import {
   validateVoucher,
+  validateInvoicePromotion,
+  validateProductPromotion,
   sameProgram,
   type ManagedVoucher,
+  type ManagedInvoicePromotion,
+  type ManagedProductPromotion,
   type PromotionProgram,
   type PromotionPage,
   type ProgramInput,
   type VoucherInput,
+  type InvoicePromotionInput,
+  type ProductPromotionInput,
 } from '../lib/admin-promotion';
 import type {
   Voucher,
@@ -214,6 +220,41 @@ export const promotionManagementApi = {
     });
   },
   deleteVoucher: (id: number) => api.delete(`/vouchers/${id}`),
+  releaseVoucher: (maCode: string) =>
+    api.post<void>(`/vouchers/release/${encodeURIComponent(maCode)}`),
+
+  // Quản lý Khuyến mãi theo Tổng Hóa đơn (/api/invoice-promotions)
+  invoicePromotions: (page = 0, size = 20) =>
+    api.get<PromotionPage<ManagedInvoicePromotion>>('/invoice-promotions', {
+      params: { page, size },
+    }),
+  invoicePromotion: (id: number) =>
+    api.get<ManagedInvoicePromotion>(`/invoice-promotions/${id}`),
+  createInvoicePromotion: (input: InvoicePromotionInput) =>
+    api.post<ManagedInvoicePromotion>('/invoice-promotions', validateInvoicePromotion(input)),
+  updateInvoicePromotion: (id: number, input: InvoicePromotionInput) =>
+    api.put<ManagedInvoicePromotion>(
+      `/invoice-promotions/${id}`,
+      validateInvoicePromotion(input),
+    ),
+  deleteInvoicePromotion: (id: number) => api.delete(`/invoice-promotions/${id}`),
+
+  // Quản lý Khuyến mãi theo Sản phẩm / Danh mục (/api/product-promotions)
+  productPromotions: (page = 0, size = 20) =>
+    api.get<PromotionPage<ManagedProductPromotion>>('/product-promotions', {
+      params: { page, size },
+    }),
+  productPromotion: (id: number) =>
+    api.get<ManagedProductPromotion>(`/product-promotions/${id}`),
+  createProductPromotion: (input: ProductPromotionInput) =>
+    api.post<ManagedProductPromotion>('/product-promotions', validateProductPromotion(input)),
+  updateProductPromotion: (id: number, input: ProductPromotionInput) =>
+    api.put<ManagedProductPromotion>(
+      `/product-promotions/${id}`,
+      validateProductPromotion(input),
+    ),
+  deleteProductPromotion: (id: number) => api.delete(`/product-promotions/${id}`),
+
   programOptions: async () => {
     const first = await promotionManagementApi.programs();
     const rows = [...first.content];

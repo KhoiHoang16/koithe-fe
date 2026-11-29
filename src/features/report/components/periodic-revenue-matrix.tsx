@@ -2,6 +2,17 @@ import { useState, useMemo, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import {
   Calendar,
   FileSpreadsheet,
   Printer,
@@ -10,6 +21,11 @@ import {
   Layers,
   ShoppingBag,
   Coffee,
+  BarChart3,
+  Award,
+  Flame,
+  Trophy,
+  RotateCcw,
 } from 'lucide-react';
 import { Button } from '@/shared/components/ui/button';
 import { Card } from '@/shared/components/ui/card';
@@ -23,6 +39,25 @@ function formatVND(amount: number) {
   return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
 }
 
+function formatCompactVND(amount: number) {
+  if (amount >= 1_000_000) return `${(amount / 1_000_000).toFixed(1)}tr`;
+  if (amount >= 1_000) return `${Math.round(amount / 1_000)}k`;
+  return `${Math.round(amount)}đ`;
+}
+
+const CHART_PALETTE = [
+  '#398e70',
+  '#d9a441',
+  '#527abd',
+  '#b3638d',
+  '#e07a5f',
+  '#2a9d8f',
+  '#f4a261',
+  '#457b9d',
+  '#6d597a',
+  '#8ab17d',
+];
+
 export function PeriodicRevenueMatrix() {
   const currentUser = useAuthStore((state) => state.user);
   const currentYear = new Date().getFullYear();
@@ -34,7 +69,14 @@ export function PeriodicRevenueMatrix() {
     value: number;
     label: string;
   } | null>(null);
-  const [periodDetailTab, setPeriodDetailTab] = useState<'PRODUCTS' | 'ORDERS'>('PRODUCTS');
+  const [periodDetailTab, setPeriodDetailTab] = useState<'PRODUCTS' | 'ORDERS' | 'CHART'>('PRODUCTS');
+
+  // States cho Report theo Sản phẩm (Mặc định UI là 4 Quý của năm hiện hành)
+  const [productPeriodMode, setProductPeriodMode] = useState<'QUARTER' | 'MONTH' | 'YEAR'>('QUARTER');
+  const [productTopFilter, setProductTopFilter] = useState<'ALL' | 'TOP_10' | 'TOP_5' | 'TOP_1'>('ALL');
+  const [selectedProductSpotlight, setSelectedProductSpotlight] = useState<string>('ALL');
+  const [productCategoryFilter, setProductCategoryFilter] = useState<string>('ALL');
+  const [productChartMetric, setProductChartMetric] = useState<'REVENUE' | 'CUPS'>('REVENUE');
 
   // Lấy dữ liệu toàn bộ đơn hàng
   const ordersQuery = useQuery({
@@ -300,7 +342,17 @@ export function PeriodicRevenueMatrix() {
     }
   };
 
-  // 3. Ma trận Thống kê Doanh thu theo Sản phẩm & 4 Quý (Pivot Table)
+  // 3. Ma trận Thống kê Doanh thu theo Sản phẩm (Hỗ trợ 4 Quý mặc định, 12 Tháng, và Theo Năm)
+  const yearList = useMemo(() => [currentYear - 2, currentYear - 1, currentYear], [currentYear]);
+
+  const productCategories = useMemo(() => {
+    const set = new Set<string>();
+    products.forEach((p) => {
+      if (p.danhMucTen) set.add(p.danhMucTen);
+    });
+    return Array.from(set);
+  }, [products]);
+
   const productQuarterMatrix = useMemo(() => {
     const productMap = new Map<
       string,
@@ -315,6 +367,10 @@ export function PeriodicRevenueMatrix() {
         q2Cups: number;
         q3Cups: number;
         q4Cups: number;
+        monthRevenue: number[];
+        monthCups: number[];
+        yearRevenue: Record<number, number>;
+        yearCups: Record<number, number>;
       }
     >();
 
@@ -330,11 +386,27 @@ export function PeriodicRevenueMatrix() {
         q2Cups: 0,
         q3Cups: 0,
         q4Cups: 0,
+        monthRevenue: Array(12).fill(0),
+        monthCups: Array(12).fill(0),
+        yearRevenue: {
+          [yearList[0]]: 0,
+          [yearList[1]]: 0,
+          [yearList[2]]: 0,
+        },
+        yearCups: {
+          [yearList[0]]: 0,
+          [yearList[1]]: 0,
+          [yearList[2]]: 0,
+        },
       });
     });
 
-    validOrdersInYear.forEach((order) => {
-      const month = new Date(order.createdAt).getMonth(); // 0..11
+    orders.forEach((order) => {
+      if (order.trangThai === 'CANCELLED') return;
+      const d = new Date(order.createdAt);
+      if (Number.isNaN(d.getTime())) return;
+      const oYear = d.getFullYear();
+      const month = d.getMonth(); // 0..11
       const qIndex = Math.floor(month / 3); // 0..3
 
       (order.chiTietList || []).forEach((item) => {
@@ -351,6 +423,18 @@ export function PeriodicRevenueMatrix() {
             q2Cups: 0,
             q3Cups: 0,
             q4Cups: 0,
+            monthRevenue: Array(12).fill(0),
+            monthCups: Array(12).fill(0),
+            yearRevenue: {
+              [yearList[0]]: 0,
+              [yearList[1]]: 0,
+              [yearList[2]]: 0,
+            },
+            yearCups: {
+              [yearList[0]]: 0,
+              [yearList[1]]: 0,
+              [yearList[2]]: 0,
+            },
           };
           productMap.set(item.productName, entry);
         }
@@ -358,25 +442,41 @@ export function PeriodicRevenueMatrix() {
         const rev = item.thanhTien;
         const qty = item.soLuong;
 
-        if (qIndex === 0) {
-          entry.q1Revenue += rev;
-          entry.q1Cups += qty;
-        } else if (qIndex === 1) {
-          entry.q2Revenue += rev;
-          entry.q2Cups += qty;
-        } else if (qIndex === 2) {
-          entry.q3Revenue += rev;
-          entry.q3Cups += qty;
-        } else {
-          entry.q4Revenue += rev;
-          entry.q4Cups += qty;
+        if (entry.yearRevenue[oYear] !== undefined) {
+          entry.yearRevenue[oYear] += rev;
+          entry.yearCups[oYear] += qty;
+        }
+
+        if (oYear === selectedYear) {
+          entry.monthRevenue[month] += rev;
+          entry.monthCups[month] += qty;
+
+          if (qIndex === 0) {
+            entry.q1Revenue += rev;
+            entry.q1Cups += qty;
+          } else if (qIndex === 1) {
+            entry.q2Revenue += rev;
+            entry.q2Cups += qty;
+          } else if (qIndex === 2) {
+            entry.q3Revenue += rev;
+            entry.q3Cups += qty;
+          } else {
+            entry.q4Revenue += rev;
+            entry.q4Cups += qty;
+          }
         }
       });
     });
 
     const rows = Array.from(productMap.values()).map((row) => {
-      const totalRevenue = row.q1Revenue + row.q2Revenue + row.q3Revenue + row.q4Revenue;
-      const totalCups = row.q1Cups + row.q2Cups + row.q3Cups + row.q4Cups;
+      const totalRevenue =
+        productPeriodMode === 'YEAR'
+          ? yearList.reduce((s, y) => s + (row.yearRevenue[y] || 0), 0)
+          : row.q1Revenue + row.q2Revenue + row.q3Revenue + row.q4Revenue;
+      const totalCups =
+        productPeriodMode === 'YEAR'
+          ? yearList.reduce((s, y) => s + (row.yearCups[y] || 0), 0)
+          : row.q1Cups + row.q2Cups + row.q3Cups + row.q4Cups;
       return {
         ...row,
         totalRevenue,
@@ -384,23 +484,101 @@ export function PeriodicRevenueMatrix() {
       };
     });
 
-    return rows.sort((a, b) => b.totalRevenue - a.totalRevenue);
-  }, [validOrdersInYear, products]);
+    return rows.sort((a, b) =>
+      productChartMetric === 'REVENUE'
+        ? b.totalRevenue - a.totalRevenue
+        : b.totalCups - a.totalCups,
+    );
+  }, [orders, selectedYear, products, yearList, productPeriodMode, productChartMetric]);
 
-  // Tổng cộng toàn hệ thống theo Quý cho Ma trận
+  // Danh sách sản phẩm sau khi áp dụng các nút lọc theo ý người dùng (Top 10, Top 5, 1 SP bán chạy...)
+  const filteredProductMatrix = useMemo(() => {
+    let list = [...productQuarterMatrix];
+
+    if (productCategoryFilter !== 'ALL') {
+      list = list.filter((r) => r.categoryName === productCategoryFilter);
+    }
+
+    if (selectedProductSpotlight !== 'ALL') {
+      return list.filter((r) => r.productName === selectedProductSpotlight);
+    }
+
+    if (productTopFilter === 'TOP_1') return list.slice(0, 1);
+    if (productTopFilter === 'TOP_5') return list.slice(0, 5);
+    if (productTopFilter === 'TOP_10') return list.slice(0, 10);
+
+    return list;
+  }, [productQuarterMatrix, productCategoryFilter, selectedProductSpotlight, productTopFilter]);
+
+  // Tổng cộng cho các sản phẩm đang hiển thị trong bảng Ma trận
   const matrixTotals = useMemo(() => {
-    return productQuarterMatrix.reduce(
+    return filteredProductMatrix.reduce(
       (acc, row) => ({
         q1: acc.q1 + row.q1Revenue,
         q2: acc.q2 + row.q2Revenue,
         q3: acc.q3 + row.q3Revenue,
         q4: acc.q4 + row.q4Revenue,
+        months: acc.months.map((v, i) => v + row.monthRevenue[i]),
+        years: {
+          [yearList[0]]: (acc.years[yearList[0]] || 0) + (row.yearRevenue[yearList[0]] || 0),
+          [yearList[1]]: (acc.years[yearList[1]] || 0) + (row.yearRevenue[yearList[1]] || 0),
+          [yearList[2]]: (acc.years[yearList[2]] || 0) + (row.yearRevenue[yearList[2]] || 0),
+        },
         total: acc.total + row.totalRevenue,
         cups: acc.cups + row.totalCups,
       }),
-      { q1: 0, q2: 0, q3: 0, q4: 0, total: 0, cups: 0 },
+      {
+        q1: 0,
+        q2: 0,
+        q3: 0,
+        q4: 0,
+        months: Array(12).fill(0) as number[],
+        years: { [yearList[0]]: 0, [yearList[1]]: 0, [yearList[2]]: 0 } as Record<number, number>,
+        total: 0,
+        cups: 0,
+      },
     );
-  }, [productQuarterMatrix]);
+  }, [filteredProductMatrix, yearList]);
+
+  // Dữ liệu cho Biểu đồ Sản phẩm theo chế độ người dùng chọn (4 Quý / 12 Tháng / Theo Năm)
+  const productChartData = useMemo(() => {
+    const isRev = productChartMetric === 'REVENUE';
+    const targetRows = filteredProductMatrix.slice(0, 10);
+
+    // Nếu người dùng chọn xem 1 sản phẩm (Top 1 hoặc chọn đích danh 1 món) -> Vẽ biểu đồ cột qua từng Kỳ của món đó
+    if (targetRows.length === 1) {
+      const item = targetRows[0];
+      if (productPeriodMode === 'QUARTER') {
+        return [
+          { name: 'Quý 1 (T1–T3)', value: isRev ? item.q1Revenue : item.q1Cups },
+          { name: 'Quý 2 (T4–T6)', value: isRev ? item.q2Revenue : item.q2Cups },
+          { name: 'Quý 3 (T7–T9)', value: isRev ? item.q3Revenue : item.q3Cups },
+          { name: 'Quý 4 (T10–T12)', value: isRev ? item.q4Revenue : item.q4Cups },
+        ];
+      }
+      if (productPeriodMode === 'MONTH') {
+        return Array.from({ length: 12 }, (_, i) => ({
+          name: `Tháng ${i + 1}`,
+          value: isRev ? item.monthRevenue[i] : item.monthCups[i],
+        }));
+      }
+      return yearList.map((y) => ({
+        name: `Năm ${y}`,
+        value: isRev ? item.yearRevenue[y] || 0 : item.yearCups[y] || 0,
+      }));
+    }
+
+    // Nếu đang xem nhiều sản phẩm (Top 10, Top 5, Tất cả) -> Vẽ biểu đồ so sánh các sản phẩm
+    return targetRows.map((r) => ({
+      name: r.productName.length > 18 ? `${r.productName.slice(0, 16)}…` : r.productName,
+      fullName: r.productName,
+      'Quý 1': isRev ? r.q1Revenue : r.q1Cups,
+      'Quý 2': isRev ? r.q2Revenue : r.q2Cups,
+      'Quý 3': isRev ? r.q3Revenue : r.q3Cups,
+      'Quý 4': isRev ? r.q4Revenue : r.q4Cups,
+      value: isRev ? r.totalRevenue : r.totalCups,
+    }));
+  }, [filteredProductMatrix, productChartMetric, productPeriodMode, yearList]);
 
   // Xuất file Excel Ma trận Doanh thu Sản phẩm theo Quý
   const handleExportMatrixExcel = () => {
@@ -964,7 +1142,7 @@ export function PeriodicRevenueMatrix() {
                   </div>
                 </div>
 
-                {/* Tab switch trong Sidebar: Món nước vs Đơn hàng */}
+                {/* Tab switch trong Sidebar: Món nước vs Đơn hàng vs Biểu đồ */}
                 <div className="px-3 pt-2 flex gap-3 border-b bg-card">
                   <button
                     type="button"
@@ -990,10 +1168,78 @@ export function PeriodicRevenueMatrix() {
                     <ShoppingBag className="h-3.5 w-3.5" />
                     Đơn hàng ({periodOrders.length})
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setPeriodDetailTab('CHART')}
+                    className={`text-xs font-bold pb-2 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
+                      periodDetailTab === 'CHART'
+                        ? 'border-primary text-primary'
+                        : 'border-transparent text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    <BarChart3 className="h-3.5 w-3.5" />
+                    Biểu đồ kỳ
+                  </button>
                 </div>
 
                 {/* Nội dung chi tiết Sidebar */}
                 <div className="max-h-[500px] overflow-y-auto">
+                  {periodDetailTab === 'CHART' && (
+                    <div className="p-3 space-y-3">
+                      <p className="text-[11px] font-semibold text-muted-foreground">
+                        Biểu đồ Top món bán chạy trong {selectedPeriod?.label || 'kỳ này'}
+                      </p>
+                      {periodProductStats.length === 0 ? (
+                        <div className="py-12 text-center text-xs text-muted-foreground">
+                          Chưa có dữ liệu món bán trong kỳ này để vẽ biểu đồ.
+                        </div>
+                      ) : (
+                        <div className="h-64 min-w-0">
+                          <ResponsiveContainer width="100%" height="100%">
+                            <BarChart
+                              data={periodProductStats.slice(0, 6).map((p) => ({
+                                name:
+                                  p.productName.length > 14
+                                    ? `${p.productName.slice(0, 12)}…`
+                                    : p.productName,
+                                revenue: p.revenue,
+                                cups: p.cups,
+                              }))}
+                              margin={{ top: 8, right: 12, left: 4, bottom: 32 }}
+                            >
+                              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                              <XAxis
+                                dataKey="name"
+                                angle={-18}
+                                textAnchor="end"
+                                height={48}
+                                tick={{ fontSize: 10 }}
+                              />
+                              <YAxis
+                                width={60}
+                                tick={{ fontSize: 10 }}
+                                tickFormatter={(v: number) => formatCompactVND(v)}
+                              />
+                              <Tooltip
+                                formatter={(value) => [
+                                  formatVND(Number(value ?? 0)),
+                                  'Doanh thu',
+                                ]}
+                              />
+                              <Bar dataKey="revenue" radius={[4, 4, 0, 0]}>
+                                {periodProductStats.slice(0, 6).map((item, i) => (
+                                  <Cell
+                                    key={item.productName}
+                                    fill={CHART_PALETTE[i % CHART_PALETTE.length]}
+                                  />
+                                ))}
+                              </Bar>
+                            </BarChart>
+                          </ResponsiveContainer>
+                        </div>
+                      )}
+                    </div>
+                  )}
                   {periodDetailTab === 'PRODUCTS' && (
                     <table className="w-full text-left text-xs">
                       <thead className="bg-muted/60 border-b font-semibold text-muted-foreground sticky top-0 bg-background z-10">
@@ -1095,144 +1341,771 @@ export function PeriodicRevenueMatrix() {
           )}
 
           {/* =========================================================================
-              TAB 2: MA TRẬN DOANH THU THEO SẢN PHẨM & 4 QUÝ (PIVOT TABLE)
+              TAB 2: REPORT THEO SẢN PHẨM (CHIA SIDEBAR MASTER-DETAIL: TRÁI TABLE - PHẢI BIỂU ĐỒ)
              ========================================================================= */}
           {activeTab === 'PRODUCT_MATRIX' && (
-            <Card className="overflow-hidden border print:border-none print:shadow-none">
-              <div className="p-4 border-b bg-muted/30 flex flex-wrap items-center justify-between gap-2 print:hidden">
-                <div>
-                  <h3 className="text-sm font-bold text-stone-900">
-                    Bảng ma trận Doanh thu theo Sản phẩm & 4 Quý (Năm {selectedYear})
-                  </h3>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Số liệu đối soát chéo từ toàn bộ chi tiết hóa đơn thực tế
-                  </p>
+            <div className="space-y-4">
+              {/* 1. THANH NÚT ĐIỀU KHIỂN THEO Ý NGƯỜI DÙNG */}
+              <Card className="p-4 border bg-card shadow-2xs space-y-3.5 print:hidden">
+                {/* Hàng 1: Chọn Kỳ (Mặc định là 4 Quý của năm hiện hành) */}
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-bold text-foreground flex items-center gap-1.5 mr-1">
+                      <Calendar className="h-4 w-4 text-primary" />
+                      Chế độ kỳ:
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={productPeriodMode === 'QUARTER' ? 'default' : 'outline'}
+                      onClick={() => setProductPeriodMode('QUARTER')}
+                      className="h-8 text-xs font-semibold cursor-pointer"
+                    >
+                      Theo Quý (4 Quý Năm {selectedYear} • Mặc định)
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={productPeriodMode === 'MONTH' ? 'default' : 'outline'}
+                      onClick={() => setProductPeriodMode('MONTH')}
+                      className="h-8 text-xs font-semibold cursor-pointer"
+                    >
+                      Theo Tháng (12 Tháng Năm {selectedYear})
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={productPeriodMode === 'YEAR' ? 'default' : 'outline'}
+                      onClick={() => setProductPeriodMode('YEAR')}
+                      className="h-8 text-xs font-semibold cursor-pointer"
+                    >
+                      Theo Năm ({yearList[0]} – {yearList[2]})
+                    </Button>
+                  </div>
+
+                  {/* Nút gạt chỉ số Biểu đồ: Doanh thu vs Số ly */}
+                  <div className="flex items-center gap-2">
+                    <div className="flex items-center bg-muted p-0.5 rounded-lg border text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setProductChartMetric('REVENUE')}
+                        className={`px-2.5 py-1 rounded font-semibold cursor-pointer transition-colors ${
+                          productChartMetric === 'REVENUE'
+                            ? 'bg-primary text-primary-foreground shadow-2xs'
+                            : 'text-muted-foreground'
+                        }`}
+                      >
+                        💰 Theo Doanh thu
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setProductChartMetric('CUPS')}
+                        className={`px-2.5 py-1 rounded font-semibold cursor-pointer transition-colors ${
+                          productChartMetric === 'CUPS'
+                            ? 'bg-primary text-primary-foreground shadow-2xs'
+                            : 'text-muted-foreground'
+                        }`}
+                      >
+                        🧋 Theo Số ly
+                      </button>
+                    </div>
+                  </div>
                 </div>
-                <Badge variant="outline" className="text-xs font-mono">
-                  {productQuarterMatrix.length} sản phẩm
-                </Badge>
-              </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-muted/50 border-b text-muted-foreground font-semibold">
-                    <tr>
-                      <th className="p-3 w-12 text-center">STT</th>
-                      <th className="p-3 min-w-44">Tên sản phẩm</th>
-                      <th className="p-3">Danh mục</th>
-                      <th className="p-3 text-right">Quý 1</th>
-                      <th className="p-3 text-right">Quý 2</th>
-                      <th className="p-3 text-right">Quý 3</th>
-                      <th className="p-3 text-right">Quý 4</th>
-                      <th className="p-3 text-right font-bold text-stone-900">Tổng cả năm</th>
-                      <th className="p-3 text-center">Số ly</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y">
-                    {/* HÀNG TỔNG Ở ĐẦU BẢNG MA TRẬN (TOP SUMMARY ROW) */}
-                    <tr className="bg-primary/10 font-black border-b-2 border-primary/20 text-xs">
-                      <td className="p-3 text-center font-mono font-bold text-primary">∑</td>
-                      <td className="p-3 uppercase font-extrabold text-primary">
-                        TỔNG CỘNG TOÀN HỆ THỐNG
-                      </td>
-                      <td className="p-3 text-muted-foreground">
-                        <Badge variant="outline" className="text-[10px] bg-primary/5 text-primary border-primary/20">
-                          Tất cả món
-                        </Badge>
-                      </td>
-                      <td className="p-3 text-right font-mono font-bold text-stone-900">
-                        {formatVND(matrixTotals.q1)}
-                      </td>
-                      <td className="p-3 text-right font-mono font-bold text-stone-900">
-                        {formatVND(matrixTotals.q2)}
-                      </td>
-                      <td className="p-3 text-right font-mono font-bold text-stone-900">
-                        {formatVND(matrixTotals.q3)}
-                      </td>
-                      <td className="p-3 text-right font-mono font-bold text-stone-900">
-                        {formatVND(matrixTotals.q4)}
-                      </td>
-                      <td className="p-3 text-right font-mono font-black text-primary text-sm">
+                {/* Hàng 2: Các nút xem sản phẩm bán chạy theo ý người dùng (Top 10, Top 5, 1 SP bán chạy...) */}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs font-bold text-foreground mr-1">Xem nhanh:</span>
+                    {(
+                      [
+                        { id: 'ALL', label: `Tất cả (${productQuarterMatrix.length})`, icon: Layers },
+                        { id: 'TOP_10', label: 'Top 10 bán chạy', icon: Award },
+                        { id: 'TOP_5', label: 'Top 5 bán chạy', icon: Flame },
+                        { id: 'TOP_1', label: '1 SP bán chạy nhất', icon: Trophy },
+                      ] as const
+                    ).map((btn) => {
+                      const Icon = btn.icon;
+                      const active =
+                        productTopFilter === btn.id && selectedProductSpotlight === 'ALL';
+                      return (
+                        <button
+                          key={btn.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedProductSpotlight('ALL');
+                            setProductTopFilter(btn.id);
+                          }}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer border ${
+                            active
+                              ? 'bg-primary text-primary-foreground border-primary shadow-xs'
+                              : 'bg-muted/40 text-muted-foreground border-border hover:bg-muted hover:text-foreground'
+                          }`}
+                        >
+                          <Icon className="h-3.5 w-3.5" />
+                          <span>{btn.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Chọn 1 sản phẩm bất kỳ & Lọc Danh mục */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={selectedProductSpotlight}
+                      onChange={(e) => setSelectedProductSpotlight(e.target.value)}
+                      aria-label="Chọn 1 sản phẩm để xem"
+                      className="bg-muted/40 px-2.5 py-1 rounded-lg border text-xs font-semibold text-foreground focus:outline-none cursor-pointer h-8 max-w-52 truncate"
+                    >
+                      <option value="ALL">-- Chọn 1 SP cụ thể --</option>
+                      {productQuarterMatrix.map((p) => (
+                        <option key={p.productName} value={p.productName}>
+                          {p.productName} ({formatCompactVND(p.totalRevenue)})
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={productCategoryFilter}
+                      onChange={(e) => setProductCategoryFilter(e.target.value)}
+                      aria-label="Lọc theo danh mục"
+                      className="bg-muted/40 px-2.5 py-1 rounded-lg border text-xs font-semibold text-foreground focus:outline-none cursor-pointer h-8"
+                    >
+                      <option value="ALL">Tất cả danh mục</option>
+                      {productCategories.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+
+                    {(productPeriodMode !== 'QUARTER' ||
+                      productTopFilter !== 'ALL' ||
+                      selectedProductSpotlight !== 'ALL' ||
+                      productCategoryFilter !== 'ALL') && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setProductPeriodMode('QUARTER');
+                          setProductTopFilter('ALL');
+                          setSelectedProductSpotlight('ALL');
+                          setProductCategoryFilter('ALL');
+                        }}
+                        className="h-8 gap-1 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Mặc định (4 Quý)
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </Card>
+
+              {/* 2. BỐ CỤC CHIA 2 CỘT SIDEBAR (CỘT TRÁI: TABLE SẢN PHẨM — CỘT PHẢI: SIDEBAR BIỂU ĐỒ & CHI TIẾT) */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                {/* CỘT TRÁI (lg:col-span-7): BẢNG REPORT THEO SẢN PHẨM */}
+                <Card className="lg:col-span-7 overflow-hidden border print:border-none print:shadow-none">
+                  <div className="p-4 border-b bg-muted/30 flex flex-wrap items-center justify-between gap-2 print:hidden">
+                    <div>
+                      <h3 className="text-sm font-bold text-stone-900">
+                        Bảng Report theo Sản phẩm –{' '}
+                        {productPeriodMode === 'QUARTER'
+                          ? `4 Quý Năm ${selectedYear}`
+                          : productPeriodMode === 'MONTH'
+                            ? `12 Tháng Năm ${selectedYear}`
+                            : `So sánh theo Năm (${yearList[0]} – ${yearList[2]})`}
+                      </h3>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        💡 Nhấp chọn sản phẩm bên dưới để xem Biểu đồ & Chi tiết ở Sidebar bên phải
+                      </p>
+                    </div>
+                    <Badge variant="outline" className="text-xs font-mono">
+                      {filteredProductMatrix.length} / {productQuarterMatrix.length} sản phẩm
+                    </Badge>
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-muted/50 border-b text-muted-foreground font-semibold">
+                        <tr>
+                          <th className="p-3 w-12 text-center">STT</th>
+                          <th className="p-3 min-w-40">Tên sản phẩm</th>
+                          <th className="p-3">Danh mục</th>
+
+                          {productPeriodMode === 'QUARTER' && (
+                            <>
+                              <th className="p-3 text-right">Quý 1</th>
+                              <th className="p-3 text-right">Quý 2</th>
+                              <th className="p-3 text-right">Quý 3</th>
+                              <th className="p-3 text-right">Quý 4</th>
+                            </>
+                          )}
+
+                          {productPeriodMode === 'MONTH' &&
+                            Array.from({ length: 12 }, (_, i) => (
+                              <th key={i} className="p-2 text-right whitespace-nowrap">
+                                T{i + 1}
+                              </th>
+                            ))}
+
+                          {productPeriodMode === 'YEAR' &&
+                            yearList.map((y) => (
+                              <th key={y} className="p-3 text-right">
+                                Năm {y}
+                              </th>
+                            ))}
+
+                          <th className="p-3 text-right font-bold text-stone-900">
+                            {productPeriodMode === 'YEAR' ? 'Tổng các năm' : 'Tổng cả năm'}
+                          </th>
+                          <th className="p-3 text-center">Số ly</th>
+                          <th className="p-3 min-w-36 text-left">Biểu đồ</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y">
+                        {/* HÀNG TỔNG Ở ĐẦU BẢNG MA TRẬN (TOP SUMMARY ROW) */}
+                        <tr className="bg-primary/10 font-black border-b-2 border-primary/20 text-xs">
+                          <td className="p-3 text-center font-mono font-bold text-primary">∑</td>
+                          <td className="p-3 uppercase font-extrabold text-primary">
+                            TỔNG CỘNG ({filteredProductMatrix.length} SP)
+                          </td>
+                          <td className="p-3 text-muted-foreground">
+                            <Badge
+                              variant="outline"
+                              className="text-[10px] bg-primary/5 text-primary border-primary/20"
+                            >
+                              Tổng hợp
+                            </Badge>
+                          </td>
+
+                          {productPeriodMode === 'QUARTER' && (
+                            <>
+                              <td className="p-3 text-right font-mono font-bold text-stone-900">
+                                {formatVND(matrixTotals.q1)}
+                              </td>
+                              <td className="p-3 text-right font-mono font-bold text-stone-900">
+                                {formatVND(matrixTotals.q2)}
+                              </td>
+                              <td className="p-3 text-right font-mono font-bold text-stone-900">
+                                {formatVND(matrixTotals.q3)}
+                              </td>
+                              <td className="p-3 text-right font-mono font-bold text-stone-900">
+                                {formatVND(matrixTotals.q4)}
+                              </td>
+                            </>
+                          )}
+
+                          {productPeriodMode === 'MONTH' &&
+                            matrixTotals.months.map((mVal, i) => (
+                              <td
+                                key={i}
+                                className="p-2 text-right font-mono font-bold text-stone-900 whitespace-nowrap"
+                              >
+                                {formatCompactVND(mVal)}
+                              </td>
+                            ))}
+
+                          {productPeriodMode === 'YEAR' &&
+                            yearList.map((y) => (
+                              <td
+                                key={y}
+                                className="p-3 text-right font-mono font-bold text-stone-900"
+                              >
+                                {formatVND(matrixTotals.years[y] || 0)}
+                              </td>
+                            ))}
+
+                          <td className="p-3 text-right font-mono font-black text-primary text-sm">
+                            {formatVND(matrixTotals.total)}
+                          </td>
+                          <td className="p-3 text-center font-bold text-primary">
+                            {matrixTotals.cups} ly
+                          </td>
+                          <td className="p-3">
+                            <div className="flex items-center gap-2">
+                              <div className="w-16 h-2 bg-primary/20 rounded-full overflow-hidden">
+                                <div className="h-full bg-primary w-full rounded-full" />
+                              </div>
+                              <span className="font-mono font-bold text-primary text-[11px]">
+                                100%
+                              </span>
+                            </div>
+                          </td>
+                        </tr>
+
+                        {filteredProductMatrix.map((row, idx) => {
+                          const share =
+                            matrixTotals.total > 0
+                              ? (row.totalRevenue / matrixTotals.total) * 100
+                              : 0;
+                          const maxRowRevenue =
+                            filteredProductMatrix[0]?.totalRevenue > 0
+                              ? filteredProductMatrix[0].totalRevenue
+                              : 1;
+                          const barWidthPercent = Math.min(
+                            100,
+                            Math.round((row.totalRevenue / maxRowRevenue) * 100),
+                          );
+
+                          const periodSeries =
+                            productPeriodMode === 'QUARTER'
+                              ? [
+                                  { label: 'Q1', val: row.q1Revenue, color: '#527abd' },
+                                  { label: 'Q2', val: row.q2Revenue, color: '#398e70' },
+                                  { label: 'Q3', val: row.q3Revenue, color: '#d9a441' },
+                                  { label: 'Q4', val: row.q4Revenue, color: '#b3638d' },
+                                ]
+                              : productPeriodMode === 'MONTH'
+                                ? row.monthRevenue.map((v, mIdx) => ({
+                                    label: `T${mIdx + 1}`,
+                                    val: v,
+                                    color: '#398e70',
+                                  }))
+                                : yearList.map((y, yIdx) => ({
+                                    label: String(y),
+                                    val: row.yearRevenue[y] || 0,
+                                    color: CHART_PALETTE[yIdx % CHART_PALETTE.length],
+                                  }));
+                          const maxSeriesVal = Math.max(...periodSeries.map((s) => s.val), 1);
+                          const isFocused = selectedProductSpotlight === row.productName;
+
+                          return (
+                            <tr
+                              key={row.productName}
+                              onClick={() =>
+                                setSelectedProductSpotlight(
+                                  isFocused ? 'ALL' : row.productName,
+                                )
+                              }
+                              className={`cursor-pointer transition-colors ${
+                                isFocused
+                                  ? 'bg-primary/10 border-l-4 border-primary font-bold shadow-2xs'
+                                  : 'hover:bg-muted/30'
+                              }`}
+                            >
+                              <td className="p-3 text-center font-mono text-muted-foreground">
+                                {idx + 1}
+                              </td>
+                              <td className="p-3 text-foreground">
+                                <div className="flex items-center gap-1.5">
+                                  {isFocused && (
+                                    <span className="h-2 w-2 rounded-full bg-primary shrink-0" />
+                                  )}
+                                  <span className={isFocused ? 'text-primary font-bold' : 'font-bold'}>
+                                    {row.productName}
+                                  </span>
+                                  {isFocused && (
+                                    <Badge
+                                      variant="secondary"
+                                      className="text-[10px] ml-auto py-0 px-1.5 bg-primary/20 text-primary font-bold"
+                                    >
+                                      Đang xem
+                                    </Badge>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="p-3 text-muted-foreground">
+                                <Badge variant="outline" className="text-[10px]">
+                                  {row.categoryName}
+                                </Badge>
+                              </td>
+
+                              {productPeriodMode === 'QUARTER' && (
+                                <>
+                                  <td className="p-3 text-right font-mono font-medium">
+                                    {row.q1Revenue > 0 ? (
+                                      formatVND(row.q1Revenue)
+                                    ) : (
+                                      <span className="text-stone-300">0 ₫</span>
+                                    )}
+                                  </td>
+                                  <td className="p-3 text-right font-mono font-medium">
+                                    {row.q2Revenue > 0 ? (
+                                      formatVND(row.q2Revenue)
+                                    ) : (
+                                      <span className="text-stone-300">0 ₫</span>
+                                    )}
+                                  </td>
+                                  <td className="p-3 text-right font-mono font-medium">
+                                    {row.q3Revenue > 0 ? (
+                                      formatVND(row.q3Revenue)
+                                    ) : (
+                                      <span className="text-stone-300">0 ₫</span>
+                                    )}
+                                  </td>
+                                  <td className="p-3 text-right font-mono font-medium">
+                                    {row.q4Revenue > 0 ? (
+                                      formatVND(row.q4Revenue)
+                                    ) : (
+                                      <span className="text-stone-300">0 ₫</span>
+                                    )}
+                                  </td>
+                                </>
+                              )}
+
+                              {productPeriodMode === 'MONTH' &&
+                                row.monthRevenue.map((mVal, i) => (
+                                  <td
+                                    key={i}
+                                    className="p-2 text-right font-mono font-medium whitespace-nowrap"
+                                  >
+                                    {mVal > 0 ? (
+                                      formatCompactVND(mVal)
+                                    ) : (
+                                      <span className="text-stone-300">0 ₫</span>
+                                    )}
+                                  </td>
+                                ))}
+
+                              {productPeriodMode === 'YEAR' &&
+                                yearList.map((y) => {
+                                  const yVal = row.yearRevenue[y] || 0;
+                                  return (
+                                    <td key={y} className="p-3 text-right font-mono font-medium">
+                                      {yVal > 0 ? (
+                                        formatVND(yVal)
+                                      ) : (
+                                        <span className="text-stone-300">0 ₫</span>
+                                      )}
+                                    </td>
+                                  );
+                                })}
+
+                              <td className="p-3 text-right font-mono font-extrabold text-primary">
+                                {formatVND(row.totalRevenue)}
+                              </td>
+                              <td className="p-3 text-center font-semibold text-stone-700">
+                                {row.totalCups}
+                              </td>
+
+                              {/* CỘT BIỂU ĐỒ TRỰC QUAN NGAY TRONG BẢNG */}
+                              <td className="p-3">
+                                <div className="flex items-center gap-2">
+                                  <div
+                                    className="flex items-end gap-0.5 h-6 px-1 py-0.5 bg-muted/40 rounded border shrink-0"
+                                    title={periodSeries
+                                      .map((s) => `${s.label}: ${formatVND(s.val)}`)
+                                      .join(' | ')}
+                                  >
+                                    {periodSeries.map((s) => {
+                                      const hPct =
+                                        s.val > 0
+                                          ? Math.max(20, Math.round((s.val / maxSeriesVal) * 100))
+                                          : 12;
+                                      return (
+                                        <div
+                                          key={s.label}
+                                          className="w-1.5 rounded-t-2xs transition-all"
+                                          style={{
+                                            height: `${hPct}%`,
+                                            backgroundColor: s.val > 0 ? s.color : '#e7e5e4',
+                                          }}
+                                        />
+                                      );
+                                    })}
+                                  </div>
+
+                                  <div className="flex-1 min-w-16 space-y-1">
+                                    <div className="flex items-center justify-between text-[10px]">
+                                      <span className="font-bold text-primary">
+                                        {share.toFixed(1)}%
+                                      </span>
+                                    </div>
+                                    <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden">
+                                      <div
+                                        className="h-full bg-primary rounded-full transition-all"
+                                        style={{ width: `${barWidthPercent}%` }}
+                                      />
+                                    </div>
+                                  </div>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                      {/* HÀNG TỔNG Ở CUỐI BẢNG MA TRẬN (BOTTOM SUMMARY ROW) */}
+                      <tfoot className="bg-primary/5 font-extrabold border-t-2 border-primary/20 text-xs">
+                        <tr>
+                          <td
+                            colSpan={3}
+                            className="p-3 text-right uppercase tracking-wider text-primary"
+                          >
+                            Tổng cộng:
+                          </td>
+
+                          {productPeriodMode === 'QUARTER' && (
+                            <>
+                              <td className="p-3 text-right font-mono text-stone-900">
+                                {formatVND(matrixTotals.q1)}
+                              </td>
+                              <td className="p-3 text-right font-mono text-stone-900">
+                                {formatVND(matrixTotals.q2)}
+                              </td>
+                              <td className="p-3 text-right font-mono text-stone-900">
+                                {formatVND(matrixTotals.q3)}
+                              </td>
+                              <td className="p-3 text-right font-mono text-stone-900">
+                                {formatVND(matrixTotals.q4)}
+                              </td>
+                            </>
+                          )}
+
+                          {productPeriodMode === 'MONTH' &&
+                            matrixTotals.months.map((mVal, i) => (
+                              <td
+                                key={i}
+                                className="p-2 text-right font-mono text-stone-900 whitespace-nowrap"
+                              >
+                                {formatCompactVND(mVal)}
+                              </td>
+                            ))}
+
+                          {productPeriodMode === 'YEAR' &&
+                            yearList.map((y) => (
+                              <td key={y} className="p-3 text-right font-mono text-stone-900">
+                                {formatVND(matrixTotals.years[y] || 0)}
+                              </td>
+                            ))}
+
+                          <td className="p-3 text-right font-mono text-primary text-sm">
+                            {formatVND(matrixTotals.total)}
+                          </td>
+                          <td className="p-3 text-center text-primary">{matrixTotals.cups} ly</td>
+                          <td className="p-3 font-mono text-primary text-[11px]">100.0%</td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                </Card>
+
+                {/* CỘT PHẢI (lg:col-span-5 lg:sticky lg:top-4): SIDEBAR BIỂU ĐỒ & CHI TIẾT SẢN PHẨM */}
+                <Card className="lg:col-span-5 lg:sticky lg:top-4 overflow-hidden border shadow-xs print:hidden">
+                  {/* Header Sidebar Biểu đồ */}
+                  <div className="p-3.5 border-b bg-muted/30 flex items-center justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <BarChart3 className="h-4 w-4 text-primary" />
+                        <h3 className="text-sm font-bold text-foreground">
+                          {filteredProductMatrix.length === 1
+                            ? `Biểu đồ: ${filteredProductMatrix[0].productName}`
+                            : `Biểu đồ Sản phẩm (${
+                                productPeriodMode === 'QUARTER'
+                                  ? `4 Quý/${selectedYear}`
+                                  : productPeriodMode === 'MONTH'
+                                    ? `12 Tháng/${selectedYear}`
+                                    : `${yearList[0]}–${yearList[2]}`
+                              })`}
+                        </h3>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        {filteredProductMatrix.length} sản phẩm • {matrixTotals.cups} ly đã bán
+                      </p>
+                    </div>
+
+                    {selectedProductSpotlight !== 'ALL' && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setSelectedProductSpotlight('ALL')}
+                        className="h-7 text-[11px] font-semibold cursor-pointer"
+                      >
+                        ✕ Xem tất cả
+                      </Button>
+                    )}
+                  </div>
+
+                  {/* 4 Chỉ số tóm tắt nhanh trong Sidebar Sản phẩm */}
+                  <div className="p-3 grid grid-cols-2 gap-2 border-b bg-muted/10">
+                    <div className="p-2 rounded-lg border bg-card shadow-2xs">
+                      <span className="text-[10px] text-muted-foreground font-semibold">
+                        Tổng doanh thu nhóm
+                      </span>
+                      <p className="text-sm font-black text-primary mt-0.5">
                         {formatVND(matrixTotals.total)}
-                      </td>
-                      <td className="p-3 text-center font-bold text-primary">
+                      </p>
+                      <p className="text-[9px] text-muted-foreground">
+                        {productPeriodMode === 'YEAR' ? 'Gộp 3 năm' : `Năm ${selectedYear}`}
+                      </p>
+                    </div>
+
+                    <div className="p-2 rounded-lg border bg-card shadow-2xs">
+                      <span className="text-[10px] text-muted-foreground font-semibold">
+                        Tổng sản lượng bán
+                      </span>
+                      <p className="text-sm font-black text-purple-600 mt-0.5">
                         {matrixTotals.cups} ly
-                      </td>
-                    </tr>
+                      </p>
+                      <p className="text-[9px] text-muted-foreground">
+                        TB:{' '}
+                        {formatVND(
+                          matrixTotals.cups > 0 ? matrixTotals.total / matrixTotals.cups : 0,
+                        )}
+                        /ly
+                      </p>
+                    </div>
 
-                    {productQuarterMatrix.map((row, idx) => (
-                      <tr key={idx} className="hover:bg-muted/20 transition-colors">
-                        <td className="p-3 text-center font-mono text-muted-foreground">{idx + 1}</td>
-                        <td className="p-3 font-bold text-foreground">{row.productName}</td>
-                        <td className="p-3 text-muted-foreground">
-                          <Badge variant="outline" className="text-[10px]">
-                            {row.categoryName}
-                          </Badge>
-                        </td>
-                        <td className="p-3 text-right font-mono font-medium">
-                          {row.q1Revenue > 0 ? (
-                            formatVND(row.q1Revenue)
-                          ) : (
-                            <span className="text-stone-300">0 ₫</span>
-                          )}
-                        </td>
-                        <td className="p-3 text-right font-mono font-medium">
-                          {row.q2Revenue > 0 ? (
-                            formatVND(row.q2Revenue)
-                          ) : (
-                            <span className="text-stone-300">0 ₫</span>
-                          )}
-                        </td>
-                        <td className="p-3 text-right font-mono font-medium">
-                          {row.q3Revenue > 0 ? (
-                            formatVND(row.q3Revenue)
-                          ) : (
-                            <span className="text-stone-300">0 ₫</span>
-                          )}
-                        </td>
-                        <td className="p-3 text-right font-mono font-medium">
-                          {row.q4Revenue > 0 ? (
-                            formatVND(row.q4Revenue)
-                          ) : (
-                            <span className="text-stone-300">0 ₫</span>
-                          )}
-                        </td>
-                        <td className="p-3 text-right font-mono font-extrabold text-primary">
-                          {formatVND(row.totalRevenue)}
-                        </td>
-                        <td className="p-3 text-center font-semibold text-stone-700">
-                          {row.totalCups}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  {/* HÀNG TỔNG Ở CUỐI BẢNG MA TRẬN (BOTTOM SUMMARY ROW) */}
-                  <tfoot className="bg-primary/5 font-extrabold border-t-2 border-primary/20 text-xs">
-                    <tr>
-                      <td colSpan={3} className="p-3 text-right uppercase tracking-wider text-primary">
-                        Tổng cộng toàn hệ thống:
-                      </td>
-                      <td className="p-3 text-right font-mono text-stone-900">
-                        {formatVND(matrixTotals.q1)}
-                      </td>
-                      <td className="p-3 text-right font-mono text-stone-900">
-                        {formatVND(matrixTotals.q2)}
-                      </td>
-                      <td className="p-3 text-right font-mono text-stone-900">
-                        {formatVND(matrixTotals.q3)}
-                      </td>
-                      <td className="p-3 text-right font-mono text-stone-900">
-                        {formatVND(matrixTotals.q4)}
-                      </td>
-                      <td className="p-3 text-right font-mono text-primary text-sm">
-                        {formatVND(matrixTotals.total)}
-                      </td>
-                      <td className="p-3 text-center text-primary">{matrixTotals.cups} ly</td>
-                    </tr>
-                  </tfoot>
-                </table>
+                    <div className="p-2 rounded-lg border bg-card shadow-2xs">
+                      <span className="text-[10px] text-muted-foreground font-semibold">
+                        Sản phẩm dẫn đầu
+                      </span>
+                      <p className="text-xs font-black text-foreground mt-0.5 truncate">
+                        {filteredProductMatrix[0]?.productName || '—'}
+                      </p>
+                      <p className="text-[9px] text-emerald-600 font-semibold">
+                        {formatVND(filteredProductMatrix[0]?.totalRevenue || 0)}
+                      </p>
+                    </div>
+
+                    <div className="p-2 rounded-lg border bg-card shadow-2xs">
+                      <span className="text-[10px] text-muted-foreground font-semibold">
+                        Quý cao nhất
+                      </span>
+                      <p className="text-xs font-black text-blue-600 mt-0.5">
+                        {(() => {
+                          const qArr = [
+                            { name: 'Quý 1', val: matrixTotals.q1 },
+                            { name: 'Quý 2', val: matrixTotals.q2 },
+                            { name: 'Quý 3', val: matrixTotals.q3 },
+                            { name: 'Quý 4', val: matrixTotals.q4 },
+                          ].sort((a, b) => b.val - a.val);
+                          return qArr[0]?.val > 0 ? qArr[0].name : '—';
+                        })()}
+                      </p>
+                      <p className="text-[9px] text-muted-foreground">
+                        Theo doanh số thực tế
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Khung Biểu đồ Cột Recharts trong Sidebar */}
+                  <div className="p-3 border-b bg-card">
+                    <div className="h-64 min-w-0">
+                      {productChartData.length === 0 ? (
+                        <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
+                          Chưa có số liệu sản phẩm để vẽ biểu đồ.
+                        </div>
+                      ) : filteredProductMatrix.length > 1 && productPeriodMode === 'QUARTER' ? (
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart
+                            data={productChartData}
+                            margin={{ top: 8, right: 12, left: 4, bottom: 36 }}
+                          >
+                            <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                            <XAxis
+                              dataKey="name"
+                              angle={-20}
+                              textAnchor="end"
+                              height={50}
+                              tick={{ fontSize: 10 }}
+                            />
+                            <YAxis
+                              width={60}
+                              tick={{ fontSize: 10 }}
+                              tickFormatter={(v: number) =>
+                                productChartMetric === 'REVENUE' ? formatCompactVND(v) : `${v} ly`
+                              }
+                            />
+                            <Tooltip
+                              formatter={(value, name) => [
+                                productChartMetric === 'REVENUE'
+                                  ? formatVND(Number(value ?? 0))
+                                  : `${value ?? 0} ly`,
+                                String(name ?? ''),
+                              ]}
+                            />
+                            <Legend wrapperStyle={{ fontSize: 11 }} />
+                            <Bar dataKey="Quý 1" stackId="q" fill="#527abd" />
+                            <Bar dataKey="Quý 2" stackId="q" fill="#398e70" />
+                            <Bar dataKey="Quý 3" stackId="q" fill="#d9a441" />
+                            <Bar dataKey="Quý 4" stackId="q" fill="#b3638d" radius={[4, 4, 0, 0]} />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      ) : (
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart
+                            data={productChartData}
+                            margin={{ top: 8, right: 12, left: 4, bottom: 32 }}
+                          >
+                            <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                            <XAxis
+                              dataKey="name"
+                              angle={productChartData.length > 5 ? -20 : 0}
+                              textAnchor={productChartData.length > 5 ? 'end' : 'middle'}
+                              height={46}
+                              tick={{ fontSize: 10, fontWeight: 600 }}
+                            />
+                            <YAxis
+                              width={60}
+                              tick={{ fontSize: 10 }}
+                              tickFormatter={(v: number) =>
+                                productChartMetric === 'REVENUE' ? formatCompactVND(v) : `${v} ly`
+                              }
+                            />
+                            <Tooltip
+                              formatter={(value) => [
+                                productChartMetric === 'REVENUE'
+                                  ? formatVND(Number(value ?? 0))
+                                  : `${value ?? 0} ly`,
+                                productChartMetric === 'REVENUE' ? 'Doanh thu' : 'Số lượng bán',
+                              ]}
+                            />
+                            <Bar dataKey="value" radius={[5, 5, 0, 0]} barSize={32}>
+                              {productChartData.map((entry, i) => (
+                                <Cell
+                                  key={entry.name}
+                                  fill={CHART_PALETTE[i % CHART_PALETTE.length]}
+                                />
+                              ))}
+                            </Bar>
+                          </BarChart>
+                        </ResponsiveContainer>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Bảng chi tiết từng Kỳ trong Sidebar */}
+                  <div className="max-h-60 overflow-y-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-muted/60 border-b font-semibold text-muted-foreground sticky top-0 bg-background z-10">
+                        <tr>
+                          <th className="p-2.5">
+                            {filteredProductMatrix.length === 1 ? 'Kỳ báo cáo' : 'Sản phẩm'}
+                          </th>
+                          <th className="p-2.5 text-right">
+                            {productChartMetric === 'REVENUE' ? 'Doanh thu' : 'Số lượng'}
+                          </th>
+                          <th className="p-2.5 text-right">Tỷ trọng</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y">
+                        {productChartData.map((d, i) => {
+                          const totalVal = productChartData.reduce(
+                            (s, item) => s + Number(item.value || 0),
+                            0,
+                          );
+                          const val = Number(d.value || 0);
+                          const pct = totalVal > 0 ? (val / totalVal) * 100 : 0;
+                          return (
+                            <tr key={i} className="hover:bg-muted/20">
+                              <td className="p-2.5 font-bold text-foreground">
+                                {String('fullName' in d && d.fullName ? d.fullName : d.name)}
+                              </td>
+                              <td className="p-2.5 text-right font-mono font-bold text-primary">
+                                {productChartMetric === 'REVENUE' ? formatVND(val) : `${val} ly`}
+                              </td>
+                              <td className="p-2.5 text-right font-semibold">{pct.toFixed(1)}%</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </Card>
               </div>
-            </Card>
+            </div>
           )}
         </>
       )}

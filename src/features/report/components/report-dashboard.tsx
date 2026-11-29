@@ -433,56 +433,6 @@ export function ReportDashboard() {
                 <div className="print:hidden">
                   <ReportCharts report={report} hourlyData={hourlyStats} />
                 </div>
-
-                {/* Top 5 Best Sellers */}
-                <section className="space-y-4 rounded-xl border bg-card p-4">
-                  <h2 className="text-base font-bold">Top sản phẩm bán chạy nhất</h2>
-                  <p className="text-xs text-muted-foreground">
-                    Thống kê theo biến thể size dựa trên doanh số thực tế
-                  </p>
-                  {!report.topProducts.length ? (
-                    <p className="py-8 text-center text-xs text-muted-foreground">
-                      Chưa có dữ liệu sản phẩm bán chạy.
-                    </p>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left text-xs">
-                        <thead className="bg-muted/50 border-b">
-                          <tr>
-                            {['Hạng', 'Sản phẩm', 'Size', 'Số lượng', 'Doanh thu'].map((label) => (
-                              <th key={label} className="whitespace-nowrap p-2.5 font-semibold text-muted-foreground">
-                                {label}
-                              </th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y">
-                          {report.topProducts.map((item, index) => (
-                            <tr key={item.id}>
-                              <td className="p-2.5">
-                                <span
-                                  className={
-                                    index < 3
-                                      ? 'inline-flex rounded-full bg-primary/10 px-2.5 py-0.5 font-bold text-primary text-[11px]'
-                                      : 'px-2.5 text-[11px]'
-                                  }
-                                >
-                                  Top {index + 1}
-                                </span>
-                              </td>
-                              <td className="p-2.5 font-bold text-foreground">{item.name}</td>
-                              <td className="p-2.5">{item.size || '—'}</td>
-                              <td className="p-2.5 font-semibold">{count(item.quantity)}</td>
-                              <td className="whitespace-nowrap p-2.5 font-mono font-bold text-primary">
-                                {money(item.revenue)}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </section>
               </>
             )
           )}
