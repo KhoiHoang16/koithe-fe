@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -35,6 +35,7 @@ import {
 } from '../lib/admin-promotion';
 import { control, money, when } from '../lib/admin-presentation';
 import { PromotionError, PromotionModal, PromotionPager } from './admin-shared';
+import { VoucherManagement } from './voucher-management';
 
 /* =========================================================================
    1. FORM CHƯƠNG TRÌNH KHUYẾN MÃI (GỐC)
@@ -451,10 +452,19 @@ export function ProgramManagement() {
   const canDelete = promotionPermissions(user?.vaiTro).remove;
   const client = useQueryClient();
 
-  // Tab chính: 1. Chương trình gốc | 2. KM Hóa đơn | 3. KM Sản phẩm / Danh mục
-  const [activeTab, setActiveTab] = useState<'PROGRAMS' | 'INVOICE_PROMOS' | 'PRODUCT_PROMOS'>(
-    'PROGRAMS',
-  );
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // Tab chính: 1. Chương trình gốc | 2. KM Hóa đơn | 3. KM Sản phẩm / Danh mục | 4. Mã Voucher
+  const [activeTab, setActiveTab] = useState<
+    'PROGRAMS' | 'INVOICE_PROMOS' | 'PRODUCT_PROMOS' | 'VOUCHERS'
+  >(() => (searchParams.get('tab') === 'vouchers' ? 'VOUCHERS' : 'PROGRAMS'));
+  const [voucherCreateSignal, setVoucherCreateSignal] = useState(0);
+
+  useEffect(() => {
+    if (searchParams.get('tab') === 'vouchers') {
+      setActiveTab('VOUCHERS');
+    }
+  }, [searchParams]);
 
   // Phân trang
   const [page, setPage] = useState(0);
@@ -684,10 +694,7 @@ export function ProgramManagement() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Hệ thống Chương trình Khuyến mãi</h1>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Quản lý đồng bộ Chương trình gốc, Khuyến mãi tự động theo Hóa đơn, Khuyến mãi Sản phẩm/Danh mục và{' '}
-            <Link className="text-primary font-semibold underline" to="/admin/vouchers">
-              Mã Voucher ({allVouchers.length})
-            </Link>
+            Quản lý đồng bộ Chương trình gốc, Khuyến mãi tự động theo Hóa đơn, Khuyến mãi Sản phẩm/Danh mục và Mã Voucher
           </p>
         </div>
 
@@ -728,17 +735,29 @@ export function ProgramManagement() {
               Tạo KM Sản phẩm / Danh mục
             </Button>
           )}
+          {activeTab === 'VOUCHERS' && (
+            <Button
+              onClick={() => setVoucherCreateSignal((s) => s + 1)}
+              className="gap-1.5 text-xs font-bold cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              Tạo voucher
+            </Button>
+          )}
         </div>
       </div>
 
-      {/* Thanh chuyển đổi 3 Phân hệ Khuyến mãi của Backend */}
+      {/* Thanh chuyển đổi 4 Phân hệ Khuyến mãi & Voucher */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
         <div className="flex flex-wrap gap-2">
           <Button
             type="button"
             size="sm"
             variant={activeTab === 'PROGRAMS' ? 'default' : 'outline'}
-            onClick={() => setActiveTab('PROGRAMS')}
+            onClick={() => {
+              setActiveTab('PROGRAMS');
+              if (searchParams.has('tab')) setSearchParams({}, { replace: true });
+            }}
             className="gap-1.5 text-xs font-bold cursor-pointer"
           >
             <Tag className="h-4 w-4" />
@@ -748,7 +767,10 @@ export function ProgramManagement() {
             type="button"
             size="sm"
             variant={activeTab === 'INVOICE_PROMOS' ? 'default' : 'outline'}
-            onClick={() => setActiveTab('INVOICE_PROMOS')}
+            onClick={() => {
+              setActiveTab('INVOICE_PROMOS');
+              if (searchParams.has('tab')) setSearchParams({}, { replace: true });
+            }}
             className="gap-1.5 text-xs font-bold cursor-pointer"
           >
             <Receipt className="h-4 w-4" />
@@ -758,20 +780,29 @@ export function ProgramManagement() {
             type="button"
             size="sm"
             variant={activeTab === 'PRODUCT_PROMOS' ? 'default' : 'outline'}
-            onClick={() => setActiveTab('PRODUCT_PROMOS')}
+            onClick={() => {
+              setActiveTab('PRODUCT_PROMOS');
+              if (searchParams.has('tab')) setSearchParams({}, { replace: true });
+            }}
             className="gap-1.5 text-xs font-bold cursor-pointer"
           >
             <Coffee className="h-4 w-4" />
             3. KM theo Sản phẩm / Danh mục ({allProductPromos.length})
           </Button>
-        </div>
-
-        <Link to="/admin/vouchers">
-          <Button variant="outline" size="sm" className="gap-1.5 text-xs font-semibold cursor-pointer">
-            <Ticket className="h-4 w-4 text-primary" />
-            Quản lý Mã Voucher ({allVouchers.length}) →
+          <Button
+            type="button"
+            size="sm"
+            variant={activeTab === 'VOUCHERS' ? 'default' : 'outline'}
+            onClick={() => {
+              setActiveTab('VOUCHERS');
+              if (searchParams.has('tab')) setSearchParams({}, { replace: true });
+            }}
+            className="gap-1.5 text-xs font-bold cursor-pointer"
+          >
+            <Ticket className="h-4 w-4" />
+            4. Mã Voucher ({allVouchers.length})
           </Button>
-        </Link>
+        </div>
       </div>
 
       {/* =====================================================================
@@ -1111,11 +1142,15 @@ export function ProgramManagement() {
                             <span className="text-[11px] text-muted-foreground font-semibold">
                               Các mã Voucher thuộc chương trình này
                             </span>
-                            <Link to="/admin/vouchers">
-                              <Button size="sm" variant="outline" className="h-7 text-xs">
-                                Quản lý Voucher →
-                              </Button>
-                            </Link>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-xs cursor-pointer"
+                              onClick={() => setActiveTab('VOUCHERS')}
+                            >
+                              Quản lý Voucher →
+                            </Button>
                           </div>
                           {programLinkedVouchers.length === 0 ? (
                             <p className="py-6 text-center text-xs text-muted-foreground">
@@ -1394,6 +1429,13 @@ export function ProgramManagement() {
       )}
 
       {/* =====================================================================
+          TAB 4: QUẢN LÝ MÃ VOUCHER (GỘP TRỰC TIẾP TRONG TRANG KHUYẾN MÃI)
+         ===================================================================== */}
+      {activeTab === 'VOUCHERS' && (
+        <VoucherManagement embedded openCreateSignal={voucherCreateSignal} />
+      )}
+
+      {/* =====================================================================
           TAB 3: KHUYẾN MÃI THEO SẢN PHẨM / DANH MỤC (/api/product-promotions)
          ===================================================================== */}
       {activeTab === 'PRODUCT_PROMOS' && (
@@ -1643,6 +1685,13 @@ export function ProgramManagement() {
             )}
           </Card>
         </div>
+      )}
+
+      {/* =====================================================================
+          TAB 4: QUẢN LÝ MÃ VOUCHER (GỘP TRỰC TIẾP TRONG TRANG KHUYẾN MÃI)
+         ===================================================================== */}
+      {activeTab === 'VOUCHERS' && (
+        <VoucherManagement embedded openCreateSignal={voucherCreateSignal} />
       )}
 
       {/* =====================================================================

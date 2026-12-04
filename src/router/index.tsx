@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { createBrowserRouter, RouterProvider, Outlet } from 'react-router-dom';
+import { createBrowserRouter, Navigate, RouterProvider, Outlet } from 'react-router-dom';
 import { LoadingScreen } from '@/shared/components/feedback/loading-spinner';
 import { ScrollToTop } from '@/components/common/scroll-to-top';
 import { SmoothScroll } from '@/components/common/smooth-scroll';
@@ -157,7 +157,7 @@ export const router = createBrowserRouter([
       { path: 'orders', element: withSuspense(<LazyPages.AdminOrdersPage />) },
       { path: 'orders/:id', element: withSuspense(<LazyPages.AdminOrderDetailPage />) },
       { path: 'promotions', element: withSuspense(<LazyPages.AdminPromotionsPage />) },
-      { path: 'vouchers', element: withSuspense(<LazyPages.AdminVouchersPage />) },
+      { path: 'vouchers', element: <Navigate to="/admin/promotions?tab=vouchers" replace /> },
       {
         path: 'employees',
         element: (

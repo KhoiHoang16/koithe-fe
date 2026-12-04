@@ -18,7 +18,15 @@ import { money, when } from '../lib/admin-presentation';
 import { PromotionError, PromotionModal, PromotionPager } from './admin-shared';
 import { VoucherForm } from './voucher-form';
 
-export function VoucherManagement() {
+interface VoucherManagementProps {
+  embedded?: boolean;
+  openCreateSignal?: number;
+}
+
+export function VoucherManagement({
+  embedded = false,
+  openCreateSignal = 0,
+}: VoucherManagementProps) {
   const user = useAuthStore((state) => state.user);
   const permissions = promotionPermissions(user?.vaiTro);
   const client = useQueryClient();
@@ -59,6 +67,14 @@ export function VoucherManagement() {
     },
   });
 
+  useEffect(() => {
+    if (openCreateSignal > 0) {
+      save.reset();
+      setEditing(null);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openCreateSignal]);
+
   const remove = useMutation({
     mutationFn: (id: number) => promotionManagementApi.deleteVoucher(id),
     onSuccess: async () => {
@@ -90,36 +106,38 @@ export function VoucherManagement() {
 
   return (
     <section className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Quản lý Voucher</h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Tên chương trình và thời hạn của voucher được lấy từ chương trình liên kết •{' '}
-            <Link className="text-primary font-semibold underline" to="/admin/promotions">
-              Quản lý Chương trình KM, KM Hóa đơn & KM Sản phẩm →
+      {!embedded && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">Quản lý Voucher</h1>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Tên chương trình và thời hạn của voucher được lấy từ chương trình liên kết •{' '}
+              <Link className="text-primary font-semibold underline" to="/admin/promotions">
+                Quản lý Chương trình KM, KM Hóa đơn & KM Sản phẩm →
+              </Link>
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link to="/admin/promotions">
+              <Button variant="outline" size="sm" className="gap-1.5 text-xs font-semibold cursor-pointer">
+                <Tag className="h-4 w-4 text-primary" />
+                Chương trình & KM Tự động
+              </Button>
             </Link>
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Link to="/admin/promotions">
-            <Button variant="outline" size="sm" className="gap-1.5 text-xs font-semibold cursor-pointer">
-              <Tag className="h-4 w-4 text-primary" />
-              Chương trình & KM Tự động
+            <Button
+              size="sm"
+              className="gap-1.5 text-xs font-bold cursor-pointer"
+              onClick={() => {
+                save.reset();
+                setEditing(null);
+              }}
+            >
+              <Plus className="h-4 w-4" />
+              Tạo voucher
             </Button>
-          </Link>
-          <Button
-            size="sm"
-            className="gap-1.5 text-xs font-bold cursor-pointer"
-            onClick={() => {
-              save.reset();
-              setEditing(null);
-            }}
-          >
-            <Plus className="h-4 w-4" />
-            Tạo voucher
-          </Button>
+          </div>
         </div>
-      </div>
+      )}
 
       {programs.isError && (
         <PromotionError error={programs.error} retry={() => void programs.refetch()} />

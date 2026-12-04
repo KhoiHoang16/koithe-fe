@@ -397,22 +397,19 @@ export function OrdersPage() {
                 <tr>
                   <th className="p-3">Mã HĐ</th>
                   <th className="p-3">Khách hàng</th>
-                  <th className="p-3">Loại đơn</th>
                   <th className="p-3">Tổng tiền</th>
-                  <th className="p-3">Trạng thái</th>
                   <th className="p-3 text-right">Chi tiết</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
                 {filteredOrders.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="p-8 text-center text-muted-foreground">
+                    <td colSpan={4} className="p-8 text-center text-muted-foreground">
                       Không có đơn hàng nào khớp bộ lọc tìm kiếm.
                     </td>
                   </tr>
                 ) : (
                   filteredOrders.map((o) => {
-                    const statusMeta = STATUS_OPTIONS.find((s) => s.id === o.trangThai);
                     const isSelected = o.id === selectedOrder?.id;
 
                     return (
@@ -434,19 +431,7 @@ export function OrdersPage() {
                           <div className="font-bold text-foreground">{o.khachHangTen || 'Khách lẻ'}</div>
                           <div className="text-[11px] text-muted-foreground">{o.soDienThoai}</div>
                         </td>
-                        <td className="p-3">
-                          <Badge variant="outline" className="text-[10px]">
-                            {o.loaiDonHang === 'DELIVERY'
-                              ? 'Giao hàng'
-                              : o.loaiDonHang === 'TAKEAWAY'
-                                ? 'Mang đi'
-                                : `Bàn ${o.soBan || ''}`}
-                          </Badge>
-                        </td>
                         <td className="p-3 font-bold text-foreground">{formatVND(o.tongThanhToan)}</td>
-                        <td className="p-3">
-                          <Badge className={statusMeta?.color || 'bg-muted'}>{statusMeta?.label}</Badge>
-                        </td>
                         <td className="p-3 text-right" onClick={(e) => e.stopPropagation()}>
                           <Button
                             variant={isSelected ? 'default' : 'outline'}

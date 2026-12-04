@@ -6,7 +6,6 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
-  Legend,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -26,6 +25,8 @@ import {
   Flame,
   Trophy,
   RotateCcw,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import { Button } from '@/shared/components/ui/button';
 import { Card } from '@/shared/components/ui/card';
@@ -46,16 +47,26 @@ function formatCompactVND(amount: number) {
 }
 
 const CHART_PALETTE = [
-  '#398e70',
-  '#d9a441',
-  '#527abd',
-  '#b3638d',
-  '#e07a5f',
-  '#2a9d8f',
-  '#f4a261',
-  '#457b9d',
-  '#6d597a',
-  '#8ab17d',
+  '#398e70', // Xanh ngọc Koi
+  '#d9a441', // Vàng mật
+  '#527abd', // Xanh dương
+  '#b3638d', // Tím hồng
+  '#e07a5f', // Cam san hô
+  '#0ea5e9', // Xanh da trời
+  '#8b5cf6', // Tím oải hương
+  '#ec4899', // Hồng đậm
+  '#14b8a6', // Xanh teal
+  '#f59e0b', // Cam hổ phách
+  '#6366f1', // Chàm indigo
+  '#84cc16', // Xanh lá non
+  '#ef4444', // Đỏ tươi
+  '#06b6d4', // Cyan
+  '#a855f7', // Tím sáng
+  '#f97316', // Cam đậm
+  '#10b981', // Ngọc lục bảo
+  '#64748b', // Xám slate
+  '#be123c', // Đỏ rượu
+  '#0f766e', // Xanh cổ vịt
 ];
 
 export function PeriodicRevenueMatrix() {
@@ -77,6 +88,9 @@ export function PeriodicRevenueMatrix() {
   const [selectedProductSpotlight, setSelectedProductSpotlight] = useState<string>('ALL');
   const [productCategoryFilter, setProductCategoryFilter] = useState<string>('ALL');
   const [productChartMetric, setProductChartMetric] = useState<'REVENUE' | 'CUPS'>('REVENUE');
+  const [quarterFocus, setQuarterFocus] = useState<'ALL' | 'Q1' | 'Q2' | 'Q3' | 'Q4'>('ALL');
+  const [hoveredProduct, setHoveredProduct] = useState<string | null>(null);
+  const [isChartExpanded, setIsChartExpanded] = useState<boolean>(false);
 
   // Lấy dữ liệu toàn bộ đơn hàng
   const ordersQuery = useQuery({
@@ -540,10 +554,19 @@ export function PeriodicRevenueMatrix() {
     );
   }, [filteredProductMatrix, yearList]);
 
+  // Bảng ánh xạ màu đồng bộ giữa Bảng sản phẩm và Biểu đồ
+  const productColorMap = useMemo(() => {
+    const map = new Map<string, string>();
+    filteredProductMatrix.forEach((p, i) => {
+      map.set(p.productName, CHART_PALETTE[i % CHART_PALETTE.length]);
+    });
+    return map;
+  }, [filteredProductMatrix]);
+
   // Dữ liệu cho Biểu đồ Sản phẩm theo chế độ người dùng chọn (4 Quý / 12 Tháng / Theo Năm)
   const productChartData = useMemo(() => {
     const isRev = productChartMetric === 'REVENUE';
-    const targetRows = filteredProductMatrix.slice(0, 10);
+    const targetRows = filteredProductMatrix;
 
     // Nếu người dùng chọn xem 1 sản phẩm (Top 1 hoặc chọn đích danh 1 món) -> Vẽ biểu đồ cột qua từng Kỳ của món đó
     if (targetRows.length === 1) {
@@ -568,10 +591,11 @@ export function PeriodicRevenueMatrix() {
       }));
     }
 
-    // Nếu đang xem nhiều sản phẩm (Top 10, Top 5, Tất cả) -> Vẽ biểu đồ so sánh các sản phẩm
-    return targetRows.map((r) => ({
+    // Nếu đang xem nhiều sản phẩm -> Vẽ biểu đồ so sánh các sản phẩm (đồng bộ cho cả bảng chi tiết Sidebar)
+    return targetRows.map((r, i) => ({
       name: r.productName.length > 18 ? `${r.productName.slice(0, 16)}…` : r.productName,
       fullName: r.productName,
+      color: CHART_PALETTE[i % CHART_PALETTE.length],
       'Quý 1': isRev ? r.q1Revenue : r.q1Cups,
       'Quý 2': isRev ? r.q2Revenue : r.q2Cups,
       'Quý 3': isRev ? r.q3Revenue : r.q3Cups,
@@ -579,6 +603,79 @@ export function PeriodicRevenueMatrix() {
       value: isRev ? r.totalRevenue : r.totalCups,
     }));
   }, [filteredProductMatrix, productChartMetric, productPeriodMode, yearList]);
+
+  // Dữ liệu biểu đồ nhóm theo 4 Quý: Hiển thị ĐẦY ĐỦ TẤT CẢ sản phẩm, mỗi sản phẩm là 1 cây cột trong từng Quý
+  const quarterChartSeries = useMemo(() => {
+    return filteredProductMatrix.map((p, i) => ({
+      key: p.productName,
+      color: CHART_PALETTE[i % CHART_PALETTE.length],
+    }));
+  }, [filteredProductMatrix]);
+
+  const quarterGroupedChartData = useMemo(() => {
+    const isRev = productChartMetric === 'REVENUE';
+    const quarters = [
+      { name: 'Quý 1', key: 'q1' as const },
+      { name: 'Quý 2', key: 'q2' as const },
+      { name: 'Quý 3', key: 'q3' as const },
+      { name: 'Quý 4', key: 'q4' as const },
+    ];
+
+    return quarters.map((q) => {
+      const entry: Record<string, string | number> = { name: q.name };
+      filteredProductMatrix.forEach((p) => {
+        entry[p.productName] =
+          q.key === 'q1'
+            ? isRev
+              ? p.q1Revenue
+              : p.q1Cups
+            : q.key === 'q2'
+              ? isRev
+                ? p.q2Revenue
+                : p.q2Cups
+              : q.key === 'q3'
+                ? isRev
+                  ? p.q3Revenue
+                  : p.q3Cups
+                : isRev
+                  ? p.q4Revenue
+                  : p.q4Cups;
+      });
+      return entry;
+    });
+  }, [filteredProductMatrix, productChartMetric]);
+
+  // Dữ liệu biểu đồ cột ngang khi soi riêng 1 Quý (hiển thị đầy đủ các món bán trong quý đó)
+  const singleQuarterChartData = useMemo(() => {
+    if (quarterFocus === 'ALL') return [];
+    const isRev = productChartMetric === 'REVENUE';
+    return filteredProductMatrix
+      .map((p) => {
+        const val =
+          quarterFocus === 'Q1'
+            ? isRev
+              ? p.q1Revenue
+              : p.q1Cups
+            : quarterFocus === 'Q2'
+              ? isRev
+                ? p.q2Revenue
+                : p.q2Cups
+              : quarterFocus === 'Q3'
+                ? isRev
+                  ? p.q3Revenue
+                  : p.q3Cups
+                : isRev
+                  ? p.q4Revenue
+                  : p.q4Cups;
+        return {
+          name: p.productName.length > 18 ? `${p.productName.slice(0, 16)}…` : p.productName,
+          fullName: p.productName,
+          value: val,
+        };
+      })
+      .filter((d) => d.value > 0)
+      .sort((a, b) => b.value - a.value);
+  }, [filteredProductMatrix, productChartMetric, quarterFocus]);
 
   // Xuất file Excel Ma trận Doanh thu Sản phẩm theo Quý
   const handleExportMatrixExcel = () => {
@@ -767,18 +864,16 @@ export function PeriodicRevenueMatrix() {
             <button
               type="button"
               onClick={() => setViewMode('QUARTER')}
-              className={`px-2.5 py-1 rounded font-semibold transition-colors ${
-                viewMode === 'QUARTER' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground'
-              }`}
+              className={`px-2.5 py-1 rounded font-semibold transition-colors ${viewMode === 'QUARTER' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground'
+                }`}
             >
               Xem theo Quý (4 Quý)
             </button>
             <button
               type="button"
               onClick={() => setViewMode('MONTH')}
-              className={`px-2.5 py-1 rounded font-semibold transition-colors ${
-                viewMode === 'MONTH' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground'
-              }`}
+              className={`px-2.5 py-1 rounded font-semibold transition-colors ${viewMode === 'MONTH' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground'
+                }`}
             >
               Xem theo Tháng (12 Tháng)
             </button>
@@ -896,11 +991,10 @@ export function PeriodicRevenueMatrix() {
                                   label: q.name,
                                 })
                               }
-                              className={`cursor-pointer transition-colors ${
-                                isSelected
+                              className={`cursor-pointer transition-colors ${isSelected
                                   ? 'bg-primary/10 border-l-4 border-primary font-bold shadow-2xs'
                                   : 'hover:bg-muted/30'
-                              }`}
+                                }`}
                             >
                               <td className="p-3 text-foreground">
                                 <div className="flex items-center gap-1.5">
@@ -1020,11 +1114,10 @@ export function PeriodicRevenueMatrix() {
                                   label: `Tháng ${m.month} / ${selectedYear}`,
                                 })
                               }
-                              className={`cursor-pointer transition-colors ${
-                                isSelected
+                              className={`cursor-pointer transition-colors ${isSelected
                                   ? 'bg-primary/10 border-l-4 border-primary font-bold shadow-2xs'
                                   : 'hover:bg-muted/30'
-                              }`}
+                                }`}
                             >
                               <td className="p-3 text-foreground">
                                 <div className="flex items-center gap-1.5">
@@ -1147,11 +1240,10 @@ export function PeriodicRevenueMatrix() {
                   <button
                     type="button"
                     onClick={() => setPeriodDetailTab('PRODUCTS')}
-                    className={`text-xs font-bold pb-2 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
-                      periodDetailTab === 'PRODUCTS'
+                    className={`text-xs font-bold pb-2 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${periodDetailTab === 'PRODUCTS'
                         ? 'border-primary text-primary'
                         : 'border-transparent text-muted-foreground hover:text-foreground'
-                    }`}
+                      }`}
                   >
                     <Coffee className="h-3.5 w-3.5" />
                     Món nước ({periodProductStats.length})
@@ -1159,11 +1251,10 @@ export function PeriodicRevenueMatrix() {
                   <button
                     type="button"
                     onClick={() => setPeriodDetailTab('ORDERS')}
-                    className={`text-xs font-bold pb-2 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
-                      periodDetailTab === 'ORDERS'
+                    className={`text-xs font-bold pb-2 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${periodDetailTab === 'ORDERS'
                         ? 'border-primary text-primary'
                         : 'border-transparent text-muted-foreground hover:text-foreground'
-                    }`}
+                      }`}
                   >
                     <ShoppingBag className="h-3.5 w-3.5" />
                     Đơn hàng ({periodOrders.length})
@@ -1171,11 +1262,10 @@ export function PeriodicRevenueMatrix() {
                   <button
                     type="button"
                     onClick={() => setPeriodDetailTab('CHART')}
-                    className={`text-xs font-bold pb-2 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
-                      periodDetailTab === 'CHART'
+                    className={`text-xs font-bold pb-2 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${periodDetailTab === 'CHART'
                         ? 'border-primary text-primary'
                         : 'border-transparent text-muted-foreground hover:text-foreground'
-                    }`}
+                      }`}
                   >
                     <BarChart3 className="h-3.5 w-3.5" />
                     Biểu đồ kỳ
@@ -1389,22 +1479,20 @@ export function PeriodicRevenueMatrix() {
                       <button
                         type="button"
                         onClick={() => setProductChartMetric('REVENUE')}
-                        className={`px-2.5 py-1 rounded font-semibold cursor-pointer transition-colors ${
-                          productChartMetric === 'REVENUE'
+                        className={`px-2.5 py-1 rounded font-semibold cursor-pointer transition-colors ${productChartMetric === 'REVENUE'
                             ? 'bg-primary text-primary-foreground shadow-2xs'
                             : 'text-muted-foreground'
-                        }`}
+                          }`}
                       >
                         💰 Theo Doanh thu
                       </button>
                       <button
                         type="button"
                         onClick={() => setProductChartMetric('CUPS')}
-                        className={`px-2.5 py-1 rounded font-semibold cursor-pointer transition-colors ${
-                          productChartMetric === 'CUPS'
+                        className={`px-2.5 py-1 rounded font-semibold cursor-pointer transition-colors ${productChartMetric === 'CUPS'
                             ? 'bg-primary text-primary-foreground shadow-2xs'
                             : 'text-muted-foreground'
-                        }`}
+                          }`}
                       >
                         🧋 Theo Số ly
                       </button>
@@ -1435,11 +1523,10 @@ export function PeriodicRevenueMatrix() {
                             setSelectedProductSpotlight('ALL');
                             setProductTopFilter(btn.id);
                           }}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer border ${
-                            active
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer border ${active
                               ? 'bg-primary text-primary-foreground border-primary shadow-xs'
                               : 'bg-muted/40 text-muted-foreground border-border hover:bg-muted hover:text-foreground'
-                          }`}
+                            }`}
                         >
                           <Icon className="h-3.5 w-3.5" />
                           <span>{btn.label}</span>
@@ -1482,30 +1569,33 @@ export function PeriodicRevenueMatrix() {
                       productTopFilter !== 'ALL' ||
                       selectedProductSpotlight !== 'ALL' ||
                       productCategoryFilter !== 'ALL') && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          setProductPeriodMode('QUARTER');
-                          setProductTopFilter('ALL');
-                          setSelectedProductSpotlight('ALL');
-                          setProductCategoryFilter('ALL');
-                        }}
-                        className="h-8 gap-1 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" />
-                        Mặc định (4 Quý)
-                      </Button>
-                    )}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setProductPeriodMode('QUARTER');
+                            setProductTopFilter('ALL');
+                            setSelectedProductSpotlight('ALL');
+                            setProductCategoryFilter('ALL');
+                          }}
+                          className="h-8 gap-1 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          Mặc định (4 Quý)
+                        </Button>
+                      )}
                   </div>
                 </div>
               </Card>
 
               {/* 2. BỐ CỤC CHIA 2 CỘT SIDEBAR (CỘT TRÁI: TABLE SẢN PHẨM — CỘT PHẢI: SIDEBAR BIỂU ĐỒ & CHI TIẾT) */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                {/* CỘT TRÁI (lg:col-span-7): BẢNG REPORT THEO SẢN PHẨM */}
-                <Card className="lg:col-span-7 overflow-hidden border print:border-none print:shadow-none">
+                {/* CỘT TRÁI (lg:col-span-7 hoặc full width khi phóng to chart): BẢNG REPORT THEO SẢN PHẨM */}
+                <Card
+                  className={`${isChartExpanded ? 'lg:col-span-12 order-2' : 'lg:col-span-7'
+                    } overflow-hidden border print:border-none print:shadow-none`}
+                >
                   <div className="p-4 border-b bg-muted/30 flex flex-wrap items-center justify-between gap-2 print:hidden">
                     <div>
                       <h3 className="text-sm font-bold text-stone-900">
@@ -1651,47 +1741,54 @@ export function PeriodicRevenueMatrix() {
                           const periodSeries =
                             productPeriodMode === 'QUARTER'
                               ? [
-                                  { label: 'Q1', val: row.q1Revenue, color: '#527abd' },
-                                  { label: 'Q2', val: row.q2Revenue, color: '#398e70' },
-                                  { label: 'Q3', val: row.q3Revenue, color: '#d9a441' },
-                                  { label: 'Q4', val: row.q4Revenue, color: '#b3638d' },
-                                ]
+                                { label: 'Q1', val: row.q1Revenue, color: '#527abd' },
+                                { label: 'Q2', val: row.q2Revenue, color: '#398e70' },
+                                { label: 'Q3', val: row.q3Revenue, color: '#d9a441' },
+                                { label: 'Q4', val: row.q4Revenue, color: '#b3638d' },
+                              ]
                               : productPeriodMode === 'MONTH'
                                 ? row.monthRevenue.map((v, mIdx) => ({
-                                    label: `T${mIdx + 1}`,
-                                    val: v,
-                                    color: '#398e70',
-                                  }))
+                                  label: `T${mIdx + 1}`,
+                                  val: v,
+                                  color: '#398e70',
+                                }))
                                 : yearList.map((y, yIdx) => ({
-                                    label: String(y),
-                                    val: row.yearRevenue[y] || 0,
-                                    color: CHART_PALETTE[yIdx % CHART_PALETTE.length],
-                                  }));
+                                  label: String(y),
+                                  val: row.yearRevenue[y] || 0,
+                                  color: CHART_PALETTE[yIdx % CHART_PALETTE.length],
+                                }));
                           const maxSeriesVal = Math.max(...periodSeries.map((s) => s.val), 1);
                           const isFocused = selectedProductSpotlight === row.productName;
+                          const isHovered = hoveredProduct === row.productName;
+                          const prodColor = productColorMap.get(row.productName) || '#398e70';
 
                           return (
                             <tr
                               key={row.productName}
+                              onMouseEnter={() => setHoveredProduct(row.productName)}
+                              onMouseLeave={() => setHoveredProduct(null)}
                               onClick={() =>
                                 setSelectedProductSpotlight(
                                   isFocused ? 'ALL' : row.productName,
                                 )
                               }
-                              className={`cursor-pointer transition-colors ${
-                                isFocused
+                              className={`cursor-pointer transition-colors ${isFocused
                                   ? 'bg-primary/10 border-l-4 border-primary font-bold shadow-2xs'
-                                  : 'hover:bg-muted/30'
-                              }`}
+                                  : isHovered
+                                    ? 'bg-muted/50'
+                                    : 'hover:bg-muted/30'
+                                }`}
                             >
                               <td className="p-3 text-center font-mono text-muted-foreground">
                                 {idx + 1}
                               </td>
                               <td className="p-3 text-foreground">
-                                <div className="flex items-center gap-1.5">
-                                  {isFocused && (
-                                    <span className="h-2 w-2 rounded-full bg-primary shrink-0" />
-                                  )}
+                                <div className="flex items-center gap-2">
+                                  <span
+                                    className="h-2.5 w-2.5 rounded-full shrink-0 ring-1 ring-black/10"
+                                    style={{ backgroundColor: prodColor }}
+                                    title="Màu tương ứng trên biểu đồ"
+                                  />
                                   <span className={isFocused ? 'text-primary font-bold' : 'font-bold'}>
                                     {row.productName}
                                   </span>
@@ -1880,8 +1977,13 @@ export function PeriodicRevenueMatrix() {
                   </div>
                 </Card>
 
-                {/* CỘT PHẢI (lg:col-span-5 lg:sticky lg:top-4): SIDEBAR BIỂU ĐỒ & CHI TIẾT SẢN PHẨM */}
-                <Card className="lg:col-span-5 lg:sticky lg:top-4 overflow-hidden border shadow-xs print:hidden">
+                {/* CỘT PHẢI (lg:col-span-5 hoặc full ngang khi Mở rộng): SIDEBAR BIỂU ĐỒ & CHI TIẾT SẢN PHẨM */}
+                <Card
+                  className={`${isChartExpanded
+                      ? 'lg:col-span-12 order-1'
+                      : 'lg:col-span-5 lg:sticky lg:top-4'
+                    } overflow-hidden border shadow-xs print:hidden`}
+                >
                   {/* Header Sidebar Biểu đồ */}
                   <div className="p-3.5 border-b bg-muted/30 flex items-center justify-between gap-2">
                     <div>
@@ -1890,31 +1992,53 @@ export function PeriodicRevenueMatrix() {
                         <h3 className="text-sm font-bold text-foreground">
                           {filteredProductMatrix.length === 1
                             ? `Biểu đồ: ${filteredProductMatrix[0].productName}`
-                            : `Biểu đồ Sản phẩm (${
-                                productPeriodMode === 'QUARTER'
-                                  ? `4 Quý/${selectedYear}`
-                                  : productPeriodMode === 'MONTH'
-                                    ? `12 Tháng/${selectedYear}`
-                                    : `${yearList[0]}–${yearList[2]}`
-                              })`}
+                            : `Biểu đồ Sản phẩm (${productPeriodMode === 'QUARTER'
+                              ? `4 Quý/${selectedYear}`
+                              : productPeriodMode === 'MONTH'
+                                ? `12 Tháng/${selectedYear}`
+                                : `${yearList[0]}–${yearList[2]}`
+                            })`}
                         </h3>
                       </div>
                       <p className="text-[11px] text-muted-foreground mt-0.5">
-                        {filteredProductMatrix.length} sản phẩm • {matrixTotals.cups} ly đã bán
+                        {filteredProductMatrix.length} sản phẩm • {matrixTotals.cups} ly • Rê chuột vào món để làm nổi bật
                       </p>
                     </div>
 
-                    {selectedProductSpotlight !== 'ALL' && (
+                    <div className="flex items-center gap-1.5">
                       <Button
                         type="button"
-                        variant="outline"
+                        variant={isChartExpanded ? 'default' : 'outline'}
                         size="sm"
-                        onClick={() => setSelectedProductSpotlight('ALL')}
-                        className="h-7 text-[11px] font-semibold cursor-pointer"
+                        onClick={() => setIsChartExpanded((prev) => !prev)}
+                        className="h-7 gap-1 text-[11px] font-semibold cursor-pointer"
+                        title={isChartExpanded ? 'Thu gọn về cột bên phải' : 'Phóng to biểu đồ hết chiều ngang'}
                       >
-                        ✕ Xem tất cả
+                        {isChartExpanded ? (
+                          <>
+                            <Minimize2 className="h-3.5 w-3.5" />
+                            <span className="hidden sm:inline">Thu gọn</span>
+                          </>
+                        ) : (
+                          <>
+                            <Maximize2 className="h-3.5 w-3.5" />
+                            <span className="hidden sm:inline">Mở rộng</span>
+                          </>
+                        )}
                       </Button>
-                    )}
+
+                      {selectedProductSpotlight !== 'ALL' && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setSelectedProductSpotlight('ALL')}
+                          className="h-7 text-[11px] font-semibold cursor-pointer"
+                        >
+                          ✕ Xem tất cả
+                        </Button>
+                      )}
+                    </div>
                   </div>
 
                   {/* 4 Chỉ số tóm tắt nhanh trong Sidebar Sản phẩm */}
@@ -1981,98 +2105,209 @@ export function PeriodicRevenueMatrix() {
                   </div>
 
                   {/* Khung Biểu đồ Cột Recharts trong Sidebar */}
-                  <div className="p-3 border-b bg-card">
-                    <div className="h-64 min-w-0">
-                      {productChartData.length === 0 ? (
-                        <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
-                          Chưa có số liệu sản phẩm để vẽ biểu đồ.
+                  <div className="p-3 border-b bg-card space-y-2.5">
+                    {filteredProductMatrix.length > 1 && productPeriodMode === 'QUARTER' && (
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1 bg-muted/60 p-0.5 rounded-lg border">
+                          {(
+                            [
+                              { id: 'ALL', label: `4 Quý (${filteredProductMatrix.length} món)` },
+                              { id: 'Q1', label: 'Quý 1' },
+                              { id: 'Q2', label: 'Quý 2' },
+                              { id: 'Q3', label: 'Quý 3' },
+                              { id: 'Q4', label: 'Quý 4' },
+                            ] as const
+                          ).map((tab) => (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              onClick={() => setQuarterFocus(tab.id)}
+                              className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${quarterFocus === tab.id
+                                  ? 'bg-primary text-primary-foreground shadow-2xs'
+                                  : 'text-muted-foreground hover:text-foreground'
+                                }`}
+                            >
+                              {tab.label}
+                            </button>
+                          ))}
                         </div>
-                      ) : filteredProductMatrix.length > 1 && productPeriodMode === 'QUARTER' ? (
-                        <ResponsiveContainer width="100%" height="100%">
-                          <BarChart
-                            data={productChartData}
-                            margin={{ top: 8, right: 12, left: 4, bottom: 36 }}
-                          >
-                            <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                            <XAxis
-                              dataKey="name"
-                              angle={-20}
-                              textAnchor="end"
-                              height={50}
-                              tick={{ fontSize: 10 }}
-                            />
-                            <YAxis
-                              width={60}
-                              tick={{ fontSize: 10 }}
-                              tickFormatter={(v: number) =>
-                                productChartMetric === 'REVENUE' ? formatCompactVND(v) : `${v} ly`
-                              }
-                            />
-                            <Tooltip
-                              formatter={(value, name) => [
-                                productChartMetric === 'REVENUE'
-                                  ? formatVND(Number(value ?? 0))
-                                  : `${value ?? 0} ly`,
-                                String(name ?? ''),
-                              ]}
-                            />
-                            <Legend wrapperStyle={{ fontSize: 11 }} />
-                            <Bar dataKey="Quý 1" stackId="q" fill="#527abd" />
-                            <Bar dataKey="Quý 2" stackId="q" fill="#398e70" />
-                            <Bar dataKey="Quý 3" stackId="q" fill="#d9a441" />
-                            <Bar dataKey="Quý 4" stackId="q" fill="#b3638d" radius={[4, 4, 0, 0]} />
-                          </BarChart>
-                        </ResponsiveContainer>
-                      ) : (
-                        <ResponsiveContainer width="100%" height="100%">
-                          <BarChart
-                            data={productChartData}
-                            margin={{ top: 8, right: 12, left: 4, bottom: 32 }}
-                          >
-                            <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                            <XAxis
-                              dataKey="name"
-                              angle={productChartData.length > 5 ? -20 : 0}
-                              textAnchor={productChartData.length > 5 ? 'end' : 'middle'}
-                              height={46}
-                              tick={{ fontSize: 10, fontWeight: 600 }}
-                            />
-                            <YAxis
-                              width={60}
-                              tick={{ fontSize: 10 }}
-                              tickFormatter={(v: number) =>
-                                productChartMetric === 'REVENUE' ? formatCompactVND(v) : `${v} ly`
-                              }
-                            />
-                            <Tooltip
-                              formatter={(value) => [
-                                productChartMetric === 'REVENUE'
-                                  ? formatVND(Number(value ?? 0))
-                                  : `${value ?? 0} ly`,
-                                productChartMetric === 'REVENUE' ? 'Doanh thu' : 'Số lượng bán',
-                              ]}
-                            />
-                            <Bar dataKey="value" radius={[5, 5, 0, 0]} barSize={32}>
-                              {productChartData.map((entry, i) => (
-                                <Cell
-                                  key={entry.name}
-                                  fill={CHART_PALETTE[i % CHART_PALETTE.length]}
+                        <span className="text-[10px] text-muted-foreground">
+                          {quarterFocus === 'ALL'
+                            ? hoveredProduct
+                              ? `Đang soi: ${hoveredProduct}`
+                              : 'Mỗi cột 1 món • Đồng bộ màu theo bảng'
+                            : `${singleQuarterChartData.length} món có doanh số`}
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="overflow-x-auto pb-1">
+                      <div
+                        className={`${isChartExpanded ? 'h-96' : 'h-72'} min-w-0`}
+                        style={
+                          filteredProductMatrix.length > 1 &&
+                            productPeriodMode === 'QUARTER' &&
+                            quarterFocus === 'ALL'
+                            ? {
+                              minWidth: isChartExpanded
+                                ? `${Math.max(760, quarterChartSeries.length * 4 * 12 + 180)}px`
+                                : `${Math.max(500, quarterChartSeries.length * 4 * 10 + 160)}px`,
+                            }
+                            : undefined
+                        }
+                      >
+                        {productChartData.length === 0 ? (
+                          <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
+                            Chưa có số liệu sản phẩm để vẽ biểu đồ.
+                          </div>
+                        ) : filteredProductMatrix.length > 1 &&
+                          productPeriodMode === 'QUARTER' &&
+                          quarterFocus === 'ALL' ? (
+                          <ResponsiveContainer width="100%" height="100%">
+                            <BarChart
+                              data={quarterGroupedChartData}
+                              margin={{ top: 10, right: 12, left: 4, bottom: 4 }}
+                              barCategoryGap="16%"
+                              barGap={2}
+                            >
+                              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                              <XAxis
+                                dataKey="name"
+                                tick={{ fontSize: 12, fontWeight: 700 }}
+                              />
+                              <YAxis
+                                width={56}
+                                tick={{ fontSize: 10 }}
+                                tickFormatter={(v: number) =>
+                                  productChartMetric === 'REVENUE' ? formatCompactVND(v) : `${v} ly`
+                                }
+                              />
+                              <Tooltip
+                                itemSorter={(item) => -(Number(item.value) || 0)}
+                                formatter={(value, name) => [
+                                  productChartMetric === 'REVENUE'
+                                    ? formatVND(Number(value ?? 0))
+                                    : `${value ?? 0} ly`,
+                                  String(name ?? ''),
+                                ]}
+                              />
+                              {quarterChartSeries.map((series) => (
+                                <Bar
+                                  key={series.key}
+                                  dataKey={series.key}
+                                  fill={series.color}
+                                  fillOpacity={
+                                    hoveredProduct
+                                      ? hoveredProduct === series.key
+                                        ? 1
+                                        : 0.16
+                                      : 0.92
+                                  }
+                                  radius={[3, 3, 0, 0]}
+                                  onMouseEnter={() => setHoveredProduct(series.key)}
+                                  onMouseLeave={() => setHoveredProduct(null)}
                                 />
                               ))}
-                            </Bar>
-                          </BarChart>
-                        </ResponsiveContainer>
-                      )}
+                            </BarChart>
+                          </ResponsiveContainer>
+                        ) : filteredProductMatrix.length > 1 &&
+                          productPeriodMode === 'QUARTER' &&
+                          quarterFocus !== 'ALL' ? (
+                          singleQuarterChartData.length === 0 ? (
+                            <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
+                              {`Quý ${quarterFocus.replace('Q', '')} chưa có doanh số bán hàng.`}
+                            </div>
+                          ) : (
+                            <ResponsiveContainer width="100%" height="100%">
+                              <BarChart
+                                data={singleQuarterChartData}
+                                layout="vertical"
+                                margin={{ top: 4, right: 16, left: 8, bottom: 4 }}
+                              >
+                                <CartesianGrid strokeDasharray="3 3" horizontal={false} />
+                                <XAxis
+                                  type="number"
+                                  tick={{ fontSize: 10 }}
+                                  tickFormatter={(v: number) =>
+                                    productChartMetric === 'REVENUE' ? formatCompactVND(v) : `${v} ly`
+                                  }
+                                />
+                                <YAxis
+                                  type="category"
+                                  dataKey="name"
+                                  width={115}
+                                  tick={{ fontSize: 10, fontWeight: 600 }}
+                                />
+                                <Tooltip
+                                  formatter={(value, _name, item) => [
+                                    productChartMetric === 'REVENUE'
+                                      ? formatVND(Number(value ?? 0))
+                                      : `${value ?? 0} ly`,
+                                    String(item?.payload?.fullName || 'Doanh số'),
+                                  ]}
+                                />
+                                <Bar dataKey="value" radius={[0, 4, 4, 0]} barSize={18}>
+                                  {singleQuarterChartData.map((entry) => (
+                                    <Cell
+                                      key={entry.fullName}
+                                      fill={productColorMap.get(entry.fullName) || '#398e70'}
+                                    />
+                                  ))}
+                                </Bar>
+                              </BarChart>
+                            </ResponsiveContainer>
+                          )
+                        ) : (
+                          <ResponsiveContainer width="100%" height="100%">
+                            <BarChart
+                              data={productChartData}
+                              margin={{ top: 8, right: 12, left: 4, bottom: 32 }}
+                            >
+                              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                              <XAxis
+                                dataKey="name"
+                                angle={productChartData.length > 5 ? -20 : 0}
+                                textAnchor={productChartData.length > 5 ? 'end' : 'middle'}
+                                height={46}
+                                tick={{ fontSize: 10, fontWeight: 600 }}
+                              />
+                              <YAxis
+                                width={60}
+                                tick={{ fontSize: 10 }}
+                                tickFormatter={(v: number) =>
+                                  productChartMetric === 'REVENUE' ? formatCompactVND(v) : `${v} ly`
+                                }
+                              />
+                              <Tooltip
+                                formatter={(value) => [
+                                  productChartMetric === 'REVENUE'
+                                    ? formatVND(Number(value ?? 0))
+                                    : `${value ?? 0} ly`,
+                                  productChartMetric === 'REVENUE' ? 'Doanh thu' : 'Số lượng bán',
+                                ]}
+                              />
+                              <Bar dataKey="value" radius={[5, 5, 0, 0]} barSize={32}>
+                                {productChartData.map((entry, i) => (
+                                  <Cell
+                                    key={entry.name}
+                                    fill={CHART_PALETTE[i % CHART_PALETTE.length]}
+                                  />
+                                ))}
+                              </Bar>
+                            </BarChart>
+                          </ResponsiveContainer>
+                        )}
+                      </div>
                     </div>
                   </div>
 
-                  {/* Bảng chi tiết từng Kỳ trong Sidebar */}
+                  {/* Bảng chi tiết từng Kỳ / Chú giải màu đồng bộ trong Sidebar */}
                   <div className="max-h-60 overflow-y-auto">
                     <table className="w-full text-left text-xs">
                       <thead className="bg-muted/60 border-b font-semibold text-muted-foreground sticky top-0 bg-background z-10">
                         <tr>
                           <th className="p-2.5">
-                            {filteredProductMatrix.length === 1 ? 'Kỳ báo cáo' : 'Sản phẩm'}
+                            {filteredProductMatrix.length === 1 ? 'Kỳ báo cáo' : 'Sản phẩm (Chú giải màu)'}
                           </th>
                           <th className="p-2.5 text-right">
                             {productChartMetric === 'REVENUE' ? 'Doanh thu' : 'Số lượng'}
@@ -2088,10 +2323,38 @@ export function PeriodicRevenueMatrix() {
                           );
                           const val = Number(d.value || 0);
                           const pct = totalVal > 0 ? (val / totalVal) * 100 : 0;
+                          const label = String('fullName' in d && d.fullName ? d.fullName : d.name);
+                          const itemColor =
+                            'color' in d && typeof d.color === 'string'
+                              ? d.color
+                              : productColorMap.get(label);
+                          const isHovered = hoveredProduct === label;
+
                           return (
-                            <tr key={i} className="hover:bg-muted/20">
+                            <tr
+                              key={i}
+                              onMouseEnter={() => {
+                                if (filteredProductMatrix.length > 1) setHoveredProduct(label);
+                              }}
+                              onMouseLeave={() => setHoveredProduct(null)}
+                              onClick={() => {
+                                if (filteredProductMatrix.length > 1) {
+                                  setSelectedProductSpotlight(label);
+                                }
+                              }}
+                              className={`transition-colors ${filteredProductMatrix.length > 1 ? 'cursor-pointer' : ''
+                                } ${isHovered ? 'bg-primary/10' : 'hover:bg-muted/20'}`}
+                            >
                               <td className="p-2.5 font-bold text-foreground">
-                                {String('fullName' in d && d.fullName ? d.fullName : d.name)}
+                                <div className="flex items-center gap-2">
+                                  {itemColor && (
+                                    <span
+                                      className="h-2.5 w-2.5 rounded-full shrink-0 ring-1 ring-black/10"
+                                      style={{ backgroundColor: itemColor }}
+                                    />
+                                  )}
+                                  <span>{label}</span>
+                                </div>
                               </td>
                               <td className="p-2.5 text-right font-mono font-bold text-primary">
                                 {productChartMetric === 'REVENUE' ? formatVND(val) : `${val} ly`}
