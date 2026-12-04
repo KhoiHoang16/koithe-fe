@@ -864,18 +864,16 @@ export function PeriodicRevenueMatrix() {
             <button
               type="button"
               onClick={() => setViewMode('QUARTER')}
-              className={`px-2.5 py-1 rounded font-semibold transition-colors ${
-                viewMode === 'QUARTER' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground'
-              }`}
+              className={`px-2.5 py-1 rounded font-semibold transition-colors ${viewMode === 'QUARTER' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground'
+                }`}
             >
               Xem theo Quý (4 Quý)
             </button>
             <button
               type="button"
               onClick={() => setViewMode('MONTH')}
-              className={`px-2.5 py-1 rounded font-semibold transition-colors ${
-                viewMode === 'MONTH' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground'
-              }`}
+              className={`px-2.5 py-1 rounded font-semibold transition-colors ${viewMode === 'MONTH' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground'
+                }`}
             >
               Xem theo Tháng (12 Tháng)
             </button>
@@ -993,11 +991,10 @@ export function PeriodicRevenueMatrix() {
                                   label: q.name,
                                 })
                               }
-                              className={`cursor-pointer transition-colors ${
-                                isSelected
-                                  ? 'bg-primary/10 border-l-4 border-primary font-bold shadow-2xs'
-                                  : 'hover:bg-muted/30'
-                              }`}
+                              className={`cursor-pointer transition-colors ${isSelected
+                                ? 'bg-primary/10 border-l-4 border-primary font-bold shadow-2xs'
+                                : 'hover:bg-muted/30'
+                                }`}
                             >
                               <td className="p-3 text-foreground">
                                 <div className="flex items-center gap-1.5">
@@ -1117,11 +1114,10 @@ export function PeriodicRevenueMatrix() {
                                   label: `Tháng ${m.month} / ${selectedYear}`,
                                 })
                               }
-                              className={`cursor-pointer transition-colors ${
-                                isSelected
-                                  ? 'bg-primary/10 border-l-4 border-primary font-bold shadow-2xs'
-                                  : 'hover:bg-muted/30'
-                              }`}
+                              className={`cursor-pointer transition-colors ${isSelected
+                                ? 'bg-primary/10 border-l-4 border-primary font-bold shadow-2xs'
+                                : 'hover:bg-muted/30'
+                                }`}
                             >
                               <td className="p-3 text-foreground">
                                 <div className="flex items-center gap-1.5">
@@ -1244,11 +1240,10 @@ export function PeriodicRevenueMatrix() {
                   <button
                     type="button"
                     onClick={() => setPeriodDetailTab('PRODUCTS')}
-                    className={`text-xs font-bold pb-2 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
-                      periodDetailTab === 'PRODUCTS'
-                        ? 'border-primary text-primary'
-                        : 'border-transparent text-muted-foreground hover:text-foreground'
-                    }`}
+                    className={`text-xs font-bold pb-2 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${periodDetailTab === 'PRODUCTS'
+                      ? 'border-primary text-primary'
+                      : 'border-transparent text-muted-foreground hover:text-foreground'
+                      }`}
                   >
                     <Coffee className="h-3.5 w-3.5" />
                     Món nước ({periodProductStats.length})
@@ -1256,11 +1251,10 @@ export function PeriodicRevenueMatrix() {
                   <button
                     type="button"
                     onClick={() => setPeriodDetailTab('ORDERS')}
-                    className={`text-xs font-bold pb-2 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
-                      periodDetailTab === 'ORDERS'
-                        ? 'border-primary text-primary'
-                        : 'border-transparent text-muted-foreground hover:text-foreground'
-                    }`}
+                    className={`text-xs font-bold pb-2 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${periodDetailTab === 'ORDERS'
+                      ? 'border-primary text-primary'
+                      : 'border-transparent text-muted-foreground hover:text-foreground'
+                      }`}
                   >
                     <ShoppingBag className="h-3.5 w-3.5" />
                     Đơn hàng ({periodOrders.length})
@@ -1268,11 +1262,10 @@ export function PeriodicRevenueMatrix() {
                   <button
                     type="button"
                     onClick={() => setPeriodDetailTab('CHART')}
-                    className={`text-xs font-bold pb-2 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
-                      periodDetailTab === 'CHART'
-                        ? 'border-primary text-primary'
-                        : 'border-transparent text-muted-foreground hover:text-foreground'
-                    }`}
+                    className={`text-xs font-bold pb-2 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${periodDetailTab === 'CHART'
+                      ? 'border-primary text-primary'
+                      : 'border-transparent text-muted-foreground hover:text-foreground'
+                      }`}
                   >
                     <BarChart3 className="h-3.5 w-3.5" />
                     Biểu đồ kỳ
@@ -1486,22 +1479,20 @@ export function PeriodicRevenueMatrix() {
                       <button
                         type="button"
                         onClick={() => setProductChartMetric('REVENUE')}
-                        className={`px-2.5 py-1 rounded font-semibold cursor-pointer transition-colors ${
-                          productChartMetric === 'REVENUE'
-                            ? 'bg-primary text-primary-foreground shadow-2xs'
-                            : 'text-muted-foreground'
-                        }`}
+                        className={`px-2.5 py-1 rounded font-semibold cursor-pointer transition-colors ${productChartMetric === 'REVENUE'
+                          ? 'bg-primary text-primary-foreground shadow-2xs'
+                          : 'text-muted-foreground'
+                          }`}
                       >
                         💰 Theo Doanh thu
                       </button>
                       <button
                         type="button"
                         onClick={() => setProductChartMetric('CUPS')}
-                        className={`px-2.5 py-1 rounded font-semibold cursor-pointer transition-colors ${
-                          productChartMetric === 'CUPS'
-                            ? 'bg-primary text-primary-foreground shadow-2xs'
-                            : 'text-muted-foreground'
-                        }`}
+                        className={`px-2.5 py-1 rounded font-semibold cursor-pointer transition-colors ${productChartMetric === 'CUPS'
+                          ? 'bg-primary text-primary-foreground shadow-2xs'
+                          : 'text-muted-foreground'
+                          }`}
                       >
                         🧋 Theo Số ly
                       </button>
@@ -1532,11 +1523,10 @@ export function PeriodicRevenueMatrix() {
                             setSelectedProductSpotlight('ALL');
                             setProductTopFilter(btn.id);
                           }}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer border ${
-                            active
-                              ? 'bg-primary text-primary-foreground border-primary shadow-xs'
-                              : 'bg-muted/40 text-muted-foreground border-border hover:bg-muted hover:text-foreground'
-                          }`}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer border ${active
+                            ? 'bg-primary text-primary-foreground border-primary shadow-xs'
+                            : 'bg-muted/40 text-muted-foreground border-border hover:bg-muted hover:text-foreground'
+                            }`}
                         >
                           <Icon className="h-3.5 w-3.5" />
                           <span>{btn.label}</span>
@@ -1579,22 +1569,22 @@ export function PeriodicRevenueMatrix() {
                       productTopFilter !== 'ALL' ||
                       selectedProductSpotlight !== 'ALL' ||
                       productCategoryFilter !== 'ALL') && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          setProductPeriodMode('QUARTER');
-                          setProductTopFilter('ALL');
-                          setSelectedProductSpotlight('ALL');
-                          setProductCategoryFilter('ALL');
-                        }}
-                        className="h-8 gap-1 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" />
-                        Mặc định (4 Quý)
-                      </Button>
-                    )}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setProductPeriodMode('QUARTER');
+                            setProductTopFilter('ALL');
+                            setSelectedProductSpotlight('ALL');
+                            setProductCategoryFilter('ALL');
+                          }}
+                          className="h-8 gap-1 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          Mặc định (4 Quý)
+                        </Button>
+                      )}
                   </div>
                 </div>
               </Card>
@@ -1603,9 +1593,8 @@ export function PeriodicRevenueMatrix() {
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 {/* CỘT TRÁI (lg:col-span-7 hoặc full width khi phóng to chart): BẢNG REPORT THEO SẢN PHẨM */}
                 <Card
-                  className={`${
-                    isChartExpanded ? 'lg:col-span-12 order-2' : 'lg:col-span-7'
-                  } overflow-hidden border print:border-none print:shadow-none`}
+                  className={`${isChartExpanded ? 'lg:col-span-12 order-2' : 'lg:col-span-7'
+                    } overflow-hidden border print:border-none print:shadow-none`}
                 >
                   <div className="p-4 border-b bg-muted/30 flex flex-wrap items-center justify-between gap-2 print:hidden">
                     <div>
@@ -1752,22 +1741,22 @@ export function PeriodicRevenueMatrix() {
                           const periodSeries =
                             productPeriodMode === 'QUARTER'
                               ? [
-                                  { label: 'Q1', val: row.q1Revenue, color: '#527abd' },
-                                  { label: 'Q2', val: row.q2Revenue, color: '#398e70' },
-                                  { label: 'Q3', val: row.q3Revenue, color: '#d9a441' },
-                                  { label: 'Q4', val: row.q4Revenue, color: '#b3638d' },
-                                ]
+                                { label: 'Q1', val: row.q1Revenue, color: '#527abd' },
+                                { label: 'Q2', val: row.q2Revenue, color: '#398e70' },
+                                { label: 'Q3', val: row.q3Revenue, color: '#d9a441' },
+                                { label: 'Q4', val: row.q4Revenue, color: '#b3638d' },
+                              ]
                               : productPeriodMode === 'MONTH'
                                 ? row.monthRevenue.map((v, mIdx) => ({
-                                    label: `T${mIdx + 1}`,
-                                    val: v,
-                                    color: '#398e70',
-                                  }))
+                                  label: `T${mIdx + 1}`,
+                                  val: v,
+                                  color: '#398e70',
+                                }))
                                 : yearList.map((y, yIdx) => ({
-                                    label: String(y),
-                                    val: row.yearRevenue[y] || 0,
-                                    color: CHART_PALETTE[yIdx % CHART_PALETTE.length],
-                                  }));
+                                  label: String(y),
+                                  val: row.yearRevenue[y] || 0,
+                                  color: CHART_PALETTE[yIdx % CHART_PALETTE.length],
+                                }));
                           const maxSeriesVal = Math.max(...periodSeries.map((s) => s.val), 1);
                           const isFocused = selectedProductSpotlight === row.productName;
                           const isHovered = hoveredProduct === row.productName;
@@ -1783,13 +1772,12 @@ export function PeriodicRevenueMatrix() {
                                   isFocused ? 'ALL' : row.productName,
                                 )
                               }
-                              className={`cursor-pointer transition-colors ${
-                                isFocused
-                                  ? 'bg-primary/10 border-l-4 border-primary font-bold shadow-2xs'
-                                  : isHovered
-                                    ? 'bg-muted/50'
-                                    : 'hover:bg-muted/30'
-                              }`}
+                              className={`cursor-pointer transition-colors ${isFocused
+                                ? 'bg-primary/10 border-l-4 border-primary font-bold shadow-2xs'
+                                : isHovered
+                                  ? 'bg-muted/50'
+                                  : 'hover:bg-muted/30'
+                                }`}
                             >
                               <td className="p-3 text-center font-mono text-muted-foreground">
                                 {idx + 1}
@@ -1991,11 +1979,10 @@ export function PeriodicRevenueMatrix() {
 
                 {/* CỘT PHẢI (lg:col-span-5 hoặc full ngang khi Mở rộng): SIDEBAR BIỂU ĐỒ & CHI TIẾT SẢN PHẨM */}
                 <Card
-                  className={`${
-                    isChartExpanded
-                      ? 'lg:col-span-12 order-1'
-                      : 'lg:col-span-5 lg:sticky lg:top-4'
-                  } overflow-hidden border shadow-xs print:hidden`}
+                  className={`${isChartExpanded
+                    ? 'lg:col-span-12 order-1'
+                    : 'lg:col-span-5 lg:sticky lg:top-4'
+                    } overflow-hidden border shadow-xs print:hidden`}
                 >
                   {/* Header Sidebar Biểu đồ */}
                   <div className="p-3.5 border-b bg-muted/30 flex items-center justify-between gap-2">
@@ -2005,13 +1992,12 @@ export function PeriodicRevenueMatrix() {
                         <h3 className="text-sm font-bold text-foreground">
                           {filteredProductMatrix.length === 1
                             ? `Biểu đồ: ${filteredProductMatrix[0].productName}`
-                            : `Biểu đồ Sản phẩm (${
-                                productPeriodMode === 'QUARTER'
-                                  ? `4 Quý/${selectedYear}`
-                                  : productPeriodMode === 'MONTH'
-                                    ? `12 Tháng/${selectedYear}`
-                                    : `${yearList[0]}–${yearList[2]}`
-                              })`}
+                            : `Biểu đồ Sản phẩm (${productPeriodMode === 'QUARTER'
+                              ? `4 Quý/${selectedYear}`
+                              : productPeriodMode === 'MONTH'
+                                ? `12 Tháng/${selectedYear}`
+                                : `${yearList[0]}–${yearList[2]}`
+                            })`}
                         </h3>
                       </div>
                       <p className="text-[11px] text-muted-foreground mt-0.5">
@@ -2136,11 +2122,10 @@ export function PeriodicRevenueMatrix() {
                               key={tab.id}
                               type="button"
                               onClick={() => setQuarterFocus(tab.id)}
-                              className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
-                                quarterFocus === tab.id
-                                  ? 'bg-primary text-primary-foreground shadow-2xs'
-                                  : 'text-muted-foreground hover:text-foreground'
-                              }`}
+                              className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${quarterFocus === tab.id
+                                ? 'bg-primary text-primary-foreground shadow-2xs'
+                                : 'text-muted-foreground hover:text-foreground'
+                                }`}
                             >
                               {tab.label}
                             </button>
@@ -2161,13 +2146,13 @@ export function PeriodicRevenueMatrix() {
                         className={`${isChartExpanded ? 'h-96' : 'h-72'} min-w-0`}
                         style={
                           filteredProductMatrix.length > 1 &&
-                          productPeriodMode === 'QUARTER' &&
-                          quarterFocus === 'ALL'
+                            productPeriodMode === 'QUARTER' &&
+                            quarterFocus === 'ALL'
                             ? {
-                                minWidth: isChartExpanded
-                                  ? `${Math.max(760, quarterChartSeries.length * 4 * 12 + 180)}px`
-                                  : `${Math.max(500, quarterChartSeries.length * 4 * 10 + 160)}px`,
-                              }
+                              minWidth: isChartExpanded
+                                ? `${Math.max(760, quarterChartSeries.length * 4 * 12 + 180)}px`
+                                : `${Math.max(500, quarterChartSeries.length * 4 * 10 + 160)}px`,
+                            }
                             : undefined
                         }
                       >
@@ -2273,45 +2258,45 @@ export function PeriodicRevenueMatrix() {
                             </ResponsiveContainer>
                           )
                         ) : (
-                        <ResponsiveContainer width="100%" height="100%">
-                          <BarChart
-                            data={productChartData}
-                            margin={{ top: 8, right: 12, left: 4, bottom: 32 }}
-                          >
-                            <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                            <XAxis
-                              dataKey="name"
-                              angle={productChartData.length > 5 ? -20 : 0}
-                              textAnchor={productChartData.length > 5 ? 'end' : 'middle'}
-                              height={46}
-                              tick={{ fontSize: 10, fontWeight: 600 }}
-                            />
-                            <YAxis
-                              width={60}
-                              tick={{ fontSize: 10 }}
-                              tickFormatter={(v: number) =>
-                                productChartMetric === 'REVENUE' ? formatCompactVND(v) : `${v} ly`
-                              }
-                            />
-                            <Tooltip
-                              formatter={(value) => [
-                                productChartMetric === 'REVENUE'
-                                  ? formatVND(Number(value ?? 0))
-                                  : `${value ?? 0} ly`,
-                                productChartMetric === 'REVENUE' ? 'Doanh thu' : 'Số lượng bán',
-                              ]}
-                            />
-                            <Bar dataKey="value" radius={[5, 5, 0, 0]} barSize={32}>
-                              {productChartData.map((entry, i) => (
-                                <Cell
-                                  key={entry.name}
-                                  fill={CHART_PALETTE[i % CHART_PALETTE.length]}
-                                />
-                              ))}
-                            </Bar>
-                          </BarChart>
-                        </ResponsiveContainer>
-                      )}
+                          <ResponsiveContainer width="100%" height="100%">
+                            <BarChart
+                              data={productChartData}
+                              margin={{ top: 8, right: 12, left: 4, bottom: 32 }}
+                            >
+                              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                              <XAxis
+                                dataKey="name"
+                                angle={productChartData.length > 5 ? -20 : 0}
+                                textAnchor={productChartData.length > 5 ? 'end' : 'middle'}
+                                height={46}
+                                tick={{ fontSize: 10, fontWeight: 600 }}
+                              />
+                              <YAxis
+                                width={60}
+                                tick={{ fontSize: 10 }}
+                                tickFormatter={(v: number) =>
+                                  productChartMetric === 'REVENUE' ? formatCompactVND(v) : `${v} ly`
+                                }
+                              />
+                              <Tooltip
+                                formatter={(value) => [
+                                  productChartMetric === 'REVENUE'
+                                    ? formatVND(Number(value ?? 0))
+                                    : `${value ?? 0} ly`,
+                                  productChartMetric === 'REVENUE' ? 'Doanh thu' : 'Số lượng bán',
+                                ]}
+                              />
+                              <Bar dataKey="value" radius={[5, 5, 0, 0]} barSize={32}>
+                                {productChartData.map((entry, i) => (
+                                  <Cell
+                                    key={entry.name}
+                                    fill={CHART_PALETTE[i % CHART_PALETTE.length]}
+                                  />
+                                ))}
+                              </Bar>
+                            </BarChart>
+                          </ResponsiveContainer>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -2357,9 +2342,8 @@ export function PeriodicRevenueMatrix() {
                                   setSelectedProductSpotlight(label);
                                 }
                               }}
-                              className={`transition-colors ${
-                                filteredProductMatrix.length > 1 ? 'cursor-pointer' : ''
-                              } ${isHovered ? 'bg-primary/10' : 'hover:bg-muted/20'}`}
+                              className={`transition-colors ${filteredProductMatrix.length > 1 ? 'cursor-pointer' : ''
+                                } ${isHovered ? 'bg-primary/10' : 'hover:bg-muted/20'}`}
                             >
                               <td className="p-2.5 font-bold text-foreground">
                                 <div className="flex items-center gap-2">
