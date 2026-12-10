@@ -1429,13 +1429,6 @@ export function ProgramManagement() {
       )}
 
       {/* =====================================================================
-          TAB 4: QUẢN LÝ MÃ VOUCHER (GỘP TRỰC TIẾP TRONG TRANG KHUYẾN MÃI)
-         ===================================================================== */}
-      {activeTab === 'VOUCHERS' && (
-        <VoucherManagement embedded openCreateSignal={voucherCreateSignal} />
-      )}
-
-      {/* =====================================================================
           TAB 3: KHUYẾN MÃI THEO SẢN PHẨM / DANH MỤC (/api/product-promotions)
          ===================================================================== */}
       {activeTab === 'PRODUCT_PROMOS' && (

@@ -169,3 +169,35 @@
   .line-clamp-3 { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 }
 
+/* ============================================================
+   PRINT STYLES - Chuẩn hóa xuất Hóa đơn & Báo cáo PDF
+   ============================================================ */
+@media print {
+  @page {
+    margin: 10mm 12mm;
+  }
+
+  html,
+  body,
+  #root {
+    background: #ffffff !important;
+    color: #111827 !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Ẩn các toast / popup nổi khi in */
+  [data-sonner-toaster],
+  [role='dialog'] {
+    display: none !important;
+  }
+}
+
+

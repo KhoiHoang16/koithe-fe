@@ -58,9 +58,7 @@ export function ReportCharts({
             <h2 className="text-sm font-bold text-stone-900">
               Bảng chi tiết số liệu kinh doanh trong kỳ
             </h2>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              💡 Chọn bảng bên dưới để đối soát cùng Sidebar Biểu đồ bên phải
-            </p>
+
           </div>
 
           <div className="flex items-center gap-1 bg-muted p-0.5 rounded-lg border text-xs">
@@ -70,11 +68,10 @@ export function ReportCharts({
                 setLeftTableTab('DAILY');
                 setRightChartTab('DAILY');
               }}
-              className={`px-2.5 py-1 rounded font-semibold cursor-pointer transition-colors ${
-                leftTableTab === 'DAILY'
-                  ? 'bg-primary text-primary-foreground shadow-2xs'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
+              className={`px-2.5 py-1 rounded font-semibold cursor-pointer transition-colors ${leftTableTab === 'DAILY'
+                ? 'bg-primary text-primary-foreground shadow-2xs'
+                : 'text-muted-foreground hover:text-foreground'
+                }`}
             >
               Theo Ngày ({report.daily.length})
             </button>
@@ -84,11 +81,10 @@ export function ReportCharts({
                 setLeftTableTab('TOP_PRODUCTS');
                 setRightChartTab('CHANNEL');
               }}
-              className={`px-2.5 py-1 rounded font-semibold cursor-pointer transition-colors ${
-                leftTableTab === 'TOP_PRODUCTS'
-                  ? 'bg-primary text-primary-foreground shadow-2xs'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
+              className={`px-2.5 py-1 rounded font-semibold cursor-pointer transition-colors ${leftTableTab === 'TOP_PRODUCTS'
+                ? 'bg-primary text-primary-foreground shadow-2xs'
+                : 'text-muted-foreground hover:text-foreground'
+                }`}
             >
               Top Sản phẩm ({report.topProducts.length})
             </button>
@@ -98,11 +94,10 @@ export function ReportCharts({
                 setLeftTableTab('HOURLY');
                 setRightChartTab('HOURLY');
               }}
-              className={`px-2.5 py-1 rounded font-semibold cursor-pointer transition-colors ${
-                leftTableTab === 'HOURLY'
-                  ? 'bg-primary text-primary-foreground shadow-2xs'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
+              className={`px-2.5 py-1 rounded font-semibold cursor-pointer transition-colors ${leftTableTab === 'HOURLY'
+                ? 'bg-primary text-primary-foreground shadow-2xs'
+                : 'text-muted-foreground hover:text-foreground'
+                }`}
             >
               Khung giờ (07h–22h)
             </button>
@@ -268,9 +263,7 @@ export function ReportCharts({
               <BarChart3 className="h-4 w-4 text-primary" />
               <h3 className="text-sm font-bold text-foreground">Sidebar Biểu đồ Phân tích</h3>
             </div>
-            <p className="text-[11px] text-muted-foreground mt-0.5">
-              Trực quan hóa theo Ngày • Khung giờ • Kênh bán
-            </p>
+
           </div>
           {peakHour && peakHour.revenue > 0 && (
             <Badge
@@ -287,11 +280,10 @@ export function ReportCharts({
           <button
             type="button"
             onClick={() => setRightChartTab('DAILY')}
-            className={`text-xs font-bold pb-2 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
-              rightChartTab === 'DAILY'
-                ? 'border-primary text-primary'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
-            }`}
+            className={`text-xs font-bold pb-2 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${rightChartTab === 'DAILY'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
           >
             <TrendingUp className="h-3.5 w-3.5" />
             Doanh thu ngày
@@ -299,11 +291,10 @@ export function ReportCharts({
           <button
             type="button"
             onClick={() => setRightChartTab('HOURLY')}
-            className={`text-xs font-bold pb-2 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
-              rightChartTab === 'HOURLY'
-                ? 'border-primary text-primary'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
-            }`}
+            className={`text-xs font-bold pb-2 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${rightChartTab === 'HOURLY'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
           >
             <Clock className="h-3.5 w-3.5" />
             Giờ cao điểm
@@ -311,11 +302,10 @@ export function ReportCharts({
           <button
             type="button"
             onClick={() => setRightChartTab('CHANNEL')}
-            className={`text-xs font-bold pb-2 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${
-              rightChartTab === 'CHANNEL'
-                ? 'border-primary text-primary'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
-            }`}
+            className={`text-xs font-bold pb-2 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${rightChartTab === 'CHANNEL'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
           >
             <PieChartIcon className="h-3.5 w-3.5" />
             Tỷ trọng kênh
@@ -477,8 +467,8 @@ export function ReportCharts({
                       {money(row.revenue)} ·{' '}
                       {total > 0
                         ? `${((row.revenue / total) * 100).toLocaleString('vi-VN', {
-                            maximumFractionDigits: 1,
-                          })}%`
+                          maximumFractionDigits: 1,
+                        })}%`
                         : '—'}
                     </span>
                   </li>

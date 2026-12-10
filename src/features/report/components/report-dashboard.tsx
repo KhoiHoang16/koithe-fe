@@ -216,7 +216,7 @@ export function ReportDashboard() {
           className="gap-1.5 text-xs font-bold"
         >
           <CalendarRange className="h-4 w-4" />
-          1. Tính tổng tiền từ ngày A đến ngày B & Biểu đồ
+          1. Thống kê doanh thu
         </Button>
 
         <Button
@@ -227,7 +227,7 @@ export function ReportDashboard() {
           className="gap-1.5 text-xs font-bold"
         >
           <Layers className="h-4 w-4" />
-          2. Thống kê theo Tháng / Quý & Ma trận Sản phẩm
+          2. Thống kê sản phẩm
         </Button>
       </div>
 
@@ -344,13 +344,13 @@ export function ReportDashboard() {
                   {/* Card 1: Doanh thu thực thu */}
                   <div className="min-w-0 rounded-xl border bg-card p-4 shadow-2xs space-y-1.5">
                     <div className="text-xs font-semibold text-muted-foreground flex items-center justify-between">
-                      <span>Thực thu (Net Revenue)</span>
+                      <span>Thực thu</span>
                       <span className="text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded font-bold">Thực nhận</span>
                     </div>
                     <p className="break-words text-2xl font-black text-primary">{money(report.revenue)}</p>
                     <div className="text-[11px] text-muted-foreground pt-1.5 border-t space-y-0.5">
                       <div className="flex justify-between">
-                        <span>Tiền hàng (Gross):</span>
+                        <span>Tiền hàng:</span>
                         <span className="font-semibold text-foreground">{money(grossSales)}</span>
                       </div>
                       <div className="flex justify-between text-amber-600 font-medium">
@@ -386,7 +386,7 @@ export function ReportDashboard() {
                   {/* Card 3: Giá trị trung bình đơn (AOV) */}
                   <div className="min-w-0 rounded-xl border bg-card p-4 shadow-2xs space-y-1.5">
                     <div className="text-xs font-semibold text-muted-foreground flex items-center justify-between">
-                      <span>Giá trị TB đơn (AOV)</span>
+                      <span>Giá trị TB đơn</span>
                       <span className="text-[10px] text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded font-bold">Chỉ số F&B</span>
                     </div>
                     <p className="break-words text-2xl font-black text-blue-600">{money(aov)}</p>

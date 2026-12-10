@@ -85,13 +85,16 @@ export function AdminLayout() {
   );
 
   return (
-    <div className="flex h-screen bg-background overflow-hidden" data-lenis-prevent>
+    <div
+      className="flex h-screen bg-background overflow-hidden print:block print:h-auto print:overflow-visible print:bg-white"
+      data-lenis-prevent
+    >
       {/* ============================================================
           SIDEBAR
           ============================================================ */}
       <aside
         className={cn(
-          'relative flex flex-col h-full border-r bg-card transition-all duration-300 shrink-0',
+          'relative flex flex-col h-full border-r bg-card transition-all duration-300 shrink-0 print:hidden',
           collapsed ? 'w-16' : 'w-64',
         )}
       >
@@ -192,9 +195,9 @@ export function AdminLayout() {
       {/* ============================================================
           MAIN CONTENT AREA
           ============================================================ */}
-      <div className="flex flex-col flex-1 min-w-0 h-full overflow-hidden">
+      <div className="flex flex-col flex-1 min-w-0 h-full overflow-hidden print:block print:h-auto print:overflow-visible">
         {/* Top bar */}
-        <header className="flex h-16 items-center justify-between border-b px-6 bg-background shrink-0">
+        <header className="flex h-16 items-center justify-between border-b px-6 bg-background shrink-0 print:hidden">
           <div>
             <h2 className="text-sm font-medium text-muted-foreground">
               {/* Breadcrumb tự động từ pathname */}
@@ -215,7 +218,7 @@ export function AdminLayout() {
         <main
           ref={mainRef}
           data-lenis-prevent
-          className="flex-1 min-h-0 overflow-y-auto p-6"
+          className="flex-1 min-h-0 overflow-y-auto p-6 print:h-auto print:overflow-visible print:p-0"
         >
           <Outlet />
         </main>
