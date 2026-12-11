@@ -27,6 +27,11 @@ httpClient.interceptors.request.use((config) => {
     config.headers.Authorization = `Bearer ${accessToken}`;
   }
 
+  // Để trình duyệt tự gắn Content-Type kèm boundary khi upload FormData
+  if (config.data instanceof FormData) {
+    config.headers.delete('Content-Type');
+  }
+
   // Gắn X-Cart-Token cho guest cart/order request (hỗ trợ backend merge giỏ guest vào tài khoản khi đã login)
   const isCartOrOrder = /^\/?(?:carts|orders)/.test(config.url ?? '');
   if (guestCartToken && isCartOrOrder) {

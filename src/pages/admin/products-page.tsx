@@ -2,12 +2,13 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Plus, Search, Edit3, Trash2, Sparkles, Eye, Coffee, FileText } from 'lucide-react';
+import { Plus, Search, Edit3, Trash2, Sparkles, Eye, Coffee, FileText, FileSpreadsheet } from 'lucide-react';
 import { Button } from '@/shared/components/ui/button';
 import { Input } from '@/shared/components/ui/input';
 import { Badge } from '@/shared/components/ui/badge';
 import { Card } from '@/shared/components/ui/card';
 import { ConfirmDeleteDialog } from '@/shared/components/overlay/confirm-delete-dialog';
+import { ProductImportModal } from '@/features/catalog/components/product-import-modal';
 import { catalogApi } from '@/features/catalog/api/catalog-api';
 import { LoadingScreen } from '@/shared/components/feedback/loading-spinner';
 import type { Product } from '@/shared/types/catalog.types';
@@ -22,6 +23,7 @@ export function ProductsPage() {
   const [selectedCategory, setSelectedCategory] = useState<number | 'ALL'>('ALL');
   const [selectedProductId, setSelectedProductId] = useState<number | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
+  const [importModalOpen, setImportModalOpen] = useState(false);
 
   const { data: products, isLoading } = useQuery({
     queryKey: ['admin', 'products'],
@@ -81,11 +83,21 @@ export function ProductsPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Quản lý sản phẩm</h1>
         </div>
-        <Button asChild className="gap-2 font-bold text-xs bg-accent text-accent-foreground hover:bg-accent/90 rounded-xl">
-          <Link to="/admin/products/new">
-            <Plus className="h-4 w-4" /> Thêm sản phẩm mới
-          </Link>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            className="gap-2 font-semibold text-xs rounded-xl"
+            onClick={() => setImportModalOpen(true)}
+          >
+            <FileSpreadsheet className="h-4 w-4 text-primary" /> Nhập từ Excel
+          </Button>
+          <Button asChild className="gap-2 font-bold text-xs bg-accent text-accent-foreground hover:bg-accent/90 rounded-xl">
+            <Link to="/admin/products/new">
+              <Plus className="h-4 w-4" /> Thêm sản phẩm mới
+            </Link>
+          </Button>
+        </div>
       </div>
 
       {/* Filter Bar */}
@@ -404,6 +416,8 @@ export function ProductsPage() {
         onConfirm={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)}
         isLoading={deleteMutation.isPending}
       />
+
+      <ProductImportModal open={importModalOpen} onOpenChange={setImportModalOpen} />
     </div>
   );
 }

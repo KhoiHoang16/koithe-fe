@@ -83,3 +83,23 @@ export interface SelectOption<T = string> {
   label: string;
   value: T;
 }
+
+/** Chi tiết lỗi từng dòng khi nhập Excel */
+export interface ExcelImportError {
+  rowNumber: number;
+  identifier: string;
+  message: string;
+}
+
+/** Kết quả kiểm tra hoặc nhập dữ liệu từ Excel */
+export interface ExcelImportResponse {
+  preview: boolean;
+  saved: boolean;
+  summary: string;
+  totalRows: number;
+  validRows: number;
+  createdItems: number;
+  createdSubItems: number;
+  errorCount: number;
+  errors: ExcelImportError[];
+}

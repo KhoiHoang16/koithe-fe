@@ -1,24 +1,139 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Search, Star, Loader2 } from 'lucide-react';
-import { Input } from '@/shared/components/ui/input';
+import { useReducer, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { Star, Loader2, ShoppingCart } from 'lucide-react';
+import { Button } from '@/shared/components/ui/button';
+import { ErrorState } from '@/shared/components/feedback/error-state';
 import { Badge } from '@/shared/components/ui/badge';
 import { Card, CardContent } from '@/shared/components/ui/card';
-import { useCategories, useProducts } from '@/features/catalog/api/queries';
+import { catalogApi } from '@/features/catalog/api/catalog-api';
+import { catalogKeys, useCategories } from '@/features/catalog/api/queries';
+import { MenuSearchControls } from '@/features/catalog/components/menu-search-controls';
+import { initialMenuSearch, menuProductParams, menuSearchReducer } from '@/features/catalog/lib/menu-search';
+import { FacetChoices, flavorOptions, matchesFlavor } from '@/features/catalog/components/menu-facets';
+import { Pager } from '@/features/inventory/components/shared';
+import { ProductPhoto } from '@/features/catalog/components/product-photo';
+import { cartKeys } from '@/features/cart/api/cart-api';
+import { useCartStore } from '@/shared/stores/cart-store';
+import type { Product } from '@/shared/types/catalog.types';
 
 function formatCurrency(amount: number) {
   return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
 }
 
 export function MenuPage() {
-  const [activeCategoryId, setActiveCategoryId] = useState<number | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const addItem = useCartStore((state) => state.addItem);
+
+  const [search, dispatch] = useReducer(menuSearchReducer, initialMenuSearch);
+  const [categoryIds, setCategoryIds] = useState<number[]>([]);
+  const [flavors, setFlavors] = useState<string[]>([]);
+  const [excludeCategories, setExcludeCategories] = useState(false);
+  const [excludeFlavors, setExcludeFlavors] = useState(false);
+  const toggleCategory = (id: number) => {
+    setCategoryIds((ids) => ids.includes(id) ? ids.filter((value) => value !== id) : [...ids, id]);
+    dispatch({ type: 'page', value: 0 });
+  };
+  const toggleFlavor = (flavor: string) => {
+    setFlavors((values) => values.includes(flavor) ? values.filter((value) => value !== flavor) : [...values, flavor]);
+    dispatch({ type: 'page', value: 0 });
+  };
+  const [addingProductIds, setAddingProductIds] = useState<number[]>([]);
 
   const { data: categories = [] } = useCategories();
-  const { data: products = [], isLoading: isLoadingProducts } = useProducts({
-    danhMucId: activeCategoryId || undefined,
-    search: searchQuery || undefined,
+  const params = menuProductParams(search);
+  const localFacets = categoryIds.length > 1 || (excludeCategories && categoryIds.length > 0) || flavors.length > 0;
+  const pageSize = params.size ?? 12;
+  const requestParams = { ...params, danhMucId: !excludeCategories && categoryIds.length === 1 ? categoryIds[0] : undefined,
+    page: localFacets ? 0 : search.page, size: localFacets ? 100 : pageSize };
+  const productsQuery = useQuery({
+    queryKey: catalogKeys.productsPage(requestParams),
+    queryFn: async ({ signal }) => {
+      const first = await catalogApi.getProductsPage(requestParams, signal);
+      if (!localFacets || first.totalPages <= 1) return first;
+      const content = [...first.content];
+      for (let page = 1; page < first.totalPages; page++) {
+        const next = await catalogApi.getProductsPage({ ...requestParams, page }, signal);
+        content.push(...next.content);
+      }
+      return { ...first, content };
+    },
+    staleTime: 0,
   });
+  const content = productsQuery.data?.content ?? [];
+  const filtered = localFacets ? content.filter((product) =>
+    (!categoryIds.length || categoryIds.includes(product.danhMucId) !== excludeCategories) &&
+    (!flavors.length || matchesFlavor(product.tenSanPham, flavors) !== excludeFlavors)) : content;
+  const totalPages = localFacets ? Math.ceil(filtered.length / pageSize) : productsQuery.data?.totalPages ?? 0;
+  const products = localFacets ? filtered.slice(search.page * pageSize, (search.page + 1) * pageSize) : content;
+
+  const clearFilters = () => {
+    setFlavors([]);
+    setExcludeFlavors(false);
+    dispatch({ type: 'clear' });
+    void queryClient.invalidateQueries({ queryKey: ['catalog', 'products-page'] });
+  };
+
+  const handleQuickAddToCart = async (product: Product) => {
+    if (!product.trangThai || addingProductIds.includes(product.id)) {
+      return;
+    }
+
+    setAddingProductIds((prev) => [...prev, product.id]);
+    try {
+      const variants =
+        product.bienTheList.length > 0
+          ? product.bienTheList
+          : await catalogApi.getProductVariants(product.id);
+
+      if (variants.length === 0) {
+        toast.error('Sản phẩm này chưa có kích cỡ để đặt hàng');
+        return;
+      }
+
+      const defaultVariant = [...variants]
+        .filter((v) => v.coSan && (v.soLuongTon === undefined || v.soLuongTon > 0))
+        .sort((a, b) => a.giaBan - b.giaBan)[0];
+
+      if (!defaultVariant) {
+        toast.error('Sản phẩm hiện tạm hết hàng');
+        return;
+      }
+
+      await addItem({
+        productId: product.id,
+        productName: product.tenSanPham,
+        productImage: product.hinhAnh,
+        variantId: defaultVariant.id,
+        variantName: defaultVariant.tenBienThe,
+        price: defaultVariant.giaBan,
+        sugarLevel: '70%',
+        iceLevel: '50%',
+        toppings: [],
+        quantity: 1,
+        note: '',
+      });
+
+      void queryClient.invalidateQueries({ queryKey: cartKeys.current });
+
+      toast.success(`Đã thêm 1x ${product.tenSanPham} (${defaultVariant.tenBienThe}) vào giỏ hàng!`, {
+        action: {
+          label: 'Xem giỏ hàng',
+          onClick: () => navigate('/cart'),
+        },
+      });
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : 'Không thể thêm vào giỏ hàng. Vui lòng thử lại.';
+      toast.error(message);
+    } finally {
+      setAddingProductIds((prev) => prev.filter((id) => id !== product.id));
+    }
+  };
 
 
   return (
@@ -52,7 +167,7 @@ export function MenuPage() {
           {/* ============================================================
               LEFT COLUMN: CÁC DÒNG TRÀ CHÍNH & TÌM KIẾM
               ============================================================ */}
-          <aside className="lg:col-span-4 xl:col-span-3">
+          <aside className="min-w-0 lg:col-span-4 xl:col-span-3">
             <div className="lg:sticky lg:top-24 space-y-8">
               {/* Heading */}
               <div>
@@ -62,87 +177,13 @@ export function MenuPage() {
                 <div className="w-12 h-0.5 bg-primary mt-3" />
               </div>
 
-              {/* Search Box */}
-              <div className="relative">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-neutral-400" />
-                <Input
-                  id="menu-search"
-                  placeholder="Tìm đồ uống..."
-                  className="pl-10 pr-4 py-2.5 rounded-full border-stone-200/90 bg-white/90 focus:bg-white text-sm transition-all focus-visible:ring-1 focus-visible:ring-primary shadow-2xs"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                />
-              </div>
+              <MenuSearchControls state={search} dispatch={dispatch} onClear={clearFilters} />
 
-              {/* Category List - Vertical Menu (Desktop) */}
-              <nav className="hidden lg:flex flex-col space-y-3 pt-2">
-                <button
-                  onClick={() => setActiveCategoryId(null)}
-                  className={`text-left text-base transition-all duration-200 py-1.5 flex items-center justify-between group ${
-                    activeCategoryId === null
-                      ? 'font-bold text-primary'
-                      : 'text-neutral-500 hover:text-primary font-light'
-                  }`}
-                >
-                  <span
-                    className={
-                      activeCategoryId === null
-                        ? 'border-b-2 border-primary pb-0.5'
-                        : 'group-hover:translate-x-1 transition-transform'
-                    }
-                  >
-                    Tất cả dòng trà
-                  </span>
-                </button>
-                {categories.map((cat) => (
-                  <button
-                    key={cat.id}
-                    onClick={() => setActiveCategoryId(cat.id)}
-                    className={`text-left text-base transition-all duration-200 py-1.5 flex items-center justify-between group ${
-                      activeCategoryId === cat.id
-                        ? 'font-bold text-primary'
-                        : 'text-neutral-500 hover:text-primary font-light'
-                    }`}
-                  >
-                    <span
-                      className={
-                        activeCategoryId === cat.id
-                          ? 'border-b-2 border-primary pb-0.5'
-                          : 'group-hover:translate-x-1 transition-transform'
-                      }
-                    >
-                      {cat.tenDanhMuc}
-                    </span>
-                  </button>
-                ))}
-              </nav>
-
-              {/* Category List - Horizontal Scrollable (Mobile/Tablet) */}
-              <div className="lg:hidden flex gap-2 overflow-x-auto pb-2 scrollbar-hide">
-                <button
-                  onClick={() => setActiveCategoryId(null)}
-                  className={`shrink-0 px-4 py-2 rounded-full text-xs sm:text-sm font-medium transition-all ${
-                    activeCategoryId === null
-                      ? 'bg-primary text-primary-foreground shadow-sm'
-                      : 'bg-white/80 border border-stone-200/80 text-stone-700 hover:bg-white'
-                  }`}
-                >
-                  Tất cả dòng trà
-                </button>
-                {categories.map((cat) => (
-                  <button
-                    key={cat.id}
-                    onClick={() => setActiveCategoryId(cat.id)}
-                    className={`shrink-0 px-4 py-2 rounded-full text-xs sm:text-sm font-medium transition-all ${
-                      activeCategoryId === cat.id
-                        ? 'bg-primary text-primary-foreground shadow-sm'
-                        : 'bg-white/80 border border-stone-200/80 text-stone-700 hover:bg-white'
-                    }`}
-                  >
-                    {cat.tenDanhMuc}
-                  </button>
-                ))}
-              </div>
+              <FacetChoices title="Dòng đồ uống" options={categories.map((cat) => ({ value: cat.id, label: cat.tenDanhMuc }))}
+                selected={categoryIds} toggle={toggleCategory} exclude={excludeCategories}
+                onExcludeChange={(value) => { setExcludeCategories(value); dispatch({ type: 'page', value: 0 }); }} />
+              <FacetChoices title="Hương vị" options={flavorOptions} selected={flavors} toggle={toggleFlavor}
+                exclude={excludeFlavors} onExcludeChange={(value) => { setExcludeFlavors(value); dispatch({ type: 'page', value: 0 }); }} />
             </div>
           </aside>
 
@@ -151,8 +192,25 @@ export function MenuPage() {
               ============================================================ */}
           <main className="lg:col-span-8 xl:col-span-9">
 
+            {(flavors.length > 0 || categoryIds.length > 0 || excludeCategories || excludeFlavors) && (
+              <div className="mb-5 flex flex-wrap items-center gap-2 text-sm">
+                {(flavors.length > 0 || categoryIds.length > 0) && <span className="text-muted-foreground">Đang lọc theo</span>}
+                {categories.filter((cat) => categoryIds.includes(cat.id)).map((cat) => (
+                  <Button key={cat.id} variant="outline" size="sm" className="rounded-full" onClick={() => toggleCategory(cat.id)}
+                    aria-label={`Bỏ dòng ${cat.tenDanhMuc}`}>{excludeCategories && 'Ẩn dòng: '}{cat.tenDanhMuc} ×</Button>
+                ))}
+                {flavors.map((flavor) => (
+                  <Button key={flavor} variant="outline" size="sm" className="rounded-full" onClick={() => toggleFlavor(flavor)}
+                    aria-label={`Bỏ vị ${flavor}`}>{excludeFlavors && 'Ẩn vị: '}{flavor} ×</Button>
+                ))}
+                <Button variant="ghost" size="sm" onClick={() => { setCategoryIds([]); setExcludeCategories(false); clearFilters(); }}>Đặt lại tất cả</Button>
+              </div>
+            )}
+
             {/* Products grid */}
-            {isLoadingProducts ? (
+            {productsQuery.isError ? (
+              <ErrorState title="Không thể tải danh sách đồ uống" onRetry={() => void productsQuery.refetch()} />
+            ) : productsQuery.isPending ? (
               <div className="flex justify-center items-center py-24">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
               </div>
@@ -163,6 +221,7 @@ export function MenuPage() {
                   const price = hasVariants
                     ? Math.min(...product.bienTheList.map((v) => v.giaBan))
                     : product.giaTu;
+                  const isAdding = addingProductIds.includes(product.id);
 
                   return (
                     <Card
@@ -175,17 +234,11 @@ export function MenuPage() {
                         className="flex-1 flex flex-col"
                       >
                         <div className="relative aspect-[4/3] bg-[#F8F5F1] overflow-hidden flex items-center justify-center border-b border-stone-100">
-                          {product.hinhAnh ? (
-                            <img
-                              src={product.hinhAnh}
-                              alt={product.tenSanPham}
-                              className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-106"
-                            />
-                          ) : (
-                            <span className="text-5xl group-hover:scale-110 transition-transform duration-300">
-                              🧋
-                            </span>
-                          )}
+                          <ProductPhoto
+                            product={product}
+                            loading="lazy"
+                            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-106"
+                          />
                           {!product.trangThai && (
                             <div className="absolute inset-0 bg-background/70 backdrop-blur-[2px] flex items-center justify-center">
                               <Badge variant="secondary" className="font-medium">
@@ -194,33 +247,52 @@ export function MenuPage() {
                             </div>
                           )}
                         </div>
-                        <CardContent className="p-4 flex-1 flex flex-col">
-                          <span className="text-[11px] font-medium uppercase tracking-wider text-neutral-400 mb-1">
-                            {product.danhMucTen}
-                          </span>
-                          <h4 className="font-bold text-sm sm:text-base text-foreground group-hover:text-primary transition-colors line-clamp-1 mb-2">
-                            {product.tenSanPham}
-                          </h4>
-                          <div className="mt-auto pt-2 flex items-center justify-between">
-                            <span className="font-black text-base sm:text-lg text-foreground">
-                              {formatCurrency(price)}
+                        <CardContent className="p-4 pb-2 flex-1 flex flex-col">
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <span className="text-[11px] font-medium uppercase tracking-wider text-neutral-400">
+                              {product.danhMucTen}
                             </span>
-                            <div className="flex items-center gap-1 text-xs text-neutral-500">
+                            <div className="flex items-center gap-1 text-xs text-neutral-500 shrink-0">
                               <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
                               <span className="font-medium">
                                 {product.danhGiaTrungBinh?.toFixed(1) || '5.0'}
                               </span>
                             </div>
                           </div>
+                          <h4 className="font-bold text-sm sm:text-base text-foreground group-hover:text-primary transition-colors line-clamp-1">
+                            {product.tenSanPham}
+                          </h4>
                         </CardContent>
                       </Link>
+                      <div className="px-4 pb-4 pt-1 mt-auto flex items-center justify-between gap-2">
+                        <Link
+                          to={`/menu/${product.id}`}
+                          className="font-black text-base sm:text-lg text-foreground hover:text-primary transition-colors"
+                        >
+                          {formatCurrency(price)}
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => void handleQuickAddToCart(product)}
+                          disabled={!product.trangThai || isAdding}
+                          aria-label={`Thêm ${product.tenSanPham} vào giỏ hàng`}
+                          title={product.trangThai ? 'Thêm nhanh vào giỏ hàng' : 'Tạm hết hàng'}
+                          className="h-9 w-9 rounded-full bg-primary text-primary-foreground hover:bg-primary/90 flex items-center justify-center shadow-sm transition-all duration-200 hover:scale-105 active:scale-95 disabled:opacity-50 disabled:pointer-events-none shrink-0"
+                        >
+                          {isAdding ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <ShoppingCart className="h-4 w-4" />
+                          )}
+                        </button>
+                      </div>
                     </Card>
                   );
                 })}
               </div>
             )}
 
-            {!isLoadingProducts && products.length === 0 && (
+            {productsQuery.isSuccess && products.length === 0 && (
               <div className="text-center py-20 bg-neutral-50 rounded-2xl border border-dashed border-neutral-200">
                 <div className="text-5xl mb-3">🔍</div>
                 <h4 className="text-base font-semibold text-foreground">
@@ -229,7 +301,14 @@ export function MenuPage() {
                 <p className="text-neutral-500 text-sm mt-1">
                   Vui lòng thử tìm kiếm với từ khóa khác hoặc chọn dòng trà khác
                 </p>
+                <Button variant="outline" size="sm" className="mt-4 rounded-full" onClick={clearFilters}>Xóa bộ lọc</Button>
               </div>
+            )}
+            {productsQuery.isSuccess && totalPages > 0 && (
+              <nav aria-label="Phân trang đồ uống" className="mt-6">
+                <Pager page={search.page} total={totalPages} pending={productsQuery.isFetching}
+                  change={(value) => dispatch({ type: 'page', value })} />
+              </nav>
             )}
           </main>
         </div>

@@ -6,6 +6,7 @@ export const catalogKeys = {
   all: ['catalog'] as const,
   categories: () => [...catalogKeys.all, 'categories'] as const,
   products: (params?: ProductFilterParams) => [...catalogKeys.all, 'products', params] as const,
+  productsPage: (params: ProductFilterParams) => [...catalogKeys.all, 'products-page', params] as const,
   productDetail: (id: number) => [...catalogKeys.all, 'productDetail', id] as const,
   toppings: () => [...catalogKeys.all, 'toppings'] as const,
 };

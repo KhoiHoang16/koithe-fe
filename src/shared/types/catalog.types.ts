@@ -51,6 +51,8 @@ export interface Product {
 export interface ProductFilterParams {
   danhMucId?: number;
   search?: string;
+  keywords?: string[];
+  matchMode?: 'ANY' | 'ALL';
   noiBat?: boolean;
   coSan?: boolean;
   minPrice?: number;

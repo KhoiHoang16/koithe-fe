@@ -14,7 +14,15 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { BarChart3, Clock, PieChart as PieChartIcon, TrendingUp, Award } from 'lucide-react';
+import {
+  BarChart3,
+  Clock,
+  PieChart as PieChartIcon,
+  TrendingUp,
+  Award,
+  Calendar,
+  Layers,
+} from 'lucide-react';
 import { Card } from '@/shared/components/ui/card';
 import { Badge } from '@/shared/components/ui/badge';
 import type { Report } from '../lib/report-data';
@@ -28,15 +36,70 @@ export interface HourlyStat {
   orders: number;
 }
 
+export interface QuarterlyRevenueStat {
+  quarter: 1 | 2 | 3 | 4;
+  label: string;
+  shortLabel: string;
+  orders: number;
+  cups: number;
+  revenue: number;
+  aov: number;
+  ratio: number;
+  growth: number | null;
+}
+
+export interface YearlyRevenueStat {
+  year: number;
+  label: string;
+  orders: number;
+  cups: number;
+  revenue: number;
+  aov: number;
+  ratio: number;
+  growth: number | null;
+}
+
 export function ReportCharts({
   report,
   hourlyData,
+  selectedYear,
+  quarterlyData = [],
+  yearlyData = [],
+  onSelectQuarter,
+  onSelectYear,
 }: {
   report: Report;
   hourlyData?: HourlyStat[];
+  selectedYear?: number;
+  quarterlyData?: QuarterlyRevenueStat[];
+  yearlyData?: YearlyRevenueStat[];
+  onSelectQuarter?: (quarter: 1 | 2 | 3 | 4) => void;
+  onSelectYear?: (year: number) => void;
 }) {
-  const [leftTableTab, setLeftTableTab] = useState<'DAILY' | 'TOP_PRODUCTS' | 'HOURLY'>('DAILY');
-  const [rightChartTab, setRightChartTab] = useState<'DAILY' | 'HOURLY' | 'CHANNEL'>('DAILY');
+  const [leftTableTab, setLeftTableTab] = useState<
+    'DAILY' | 'QUARTERLY' | 'YEARLY' | 'TOP_PRODUCTS' | 'HOURLY'
+  >('DAILY');
+  const [rightChartTab, setRightChartTab] = useState<
+    'DAILY' | 'QUARTERLY' | 'YEARLY' | 'HOURLY' | 'CHANNEL'
+  >('DAILY');
+
+  const displayYear = selectedYear ?? new Date().getFullYear();
+  const quarterlyTotals = quarterlyData.reduce(
+    (acc, q) => ({
+      orders: acc.orders + q.orders,
+      cups: acc.cups + q.cups,
+      revenue: acc.revenue + q.revenue,
+    }),
+    { orders: 0, cups: 0, revenue: 0 },
+  );
+  const yearlyTotals = yearlyData.reduce(
+    (acc, y) => ({
+      orders: acc.orders + y.orders,
+      cups: acc.cups + y.cups,
+      revenue: acc.revenue + y.revenue,
+    }),
+    { orders: 0, cups: 0, revenue: 0 },
+  );
 
   const channels = report.channels.filter((row) => row.revenue > 0);
   const total = channels.reduce((sum, row) => sum + row.revenue, 0);
@@ -61,7 +124,7 @@ export function ReportCharts({
 
           </div>
 
-          <div className="flex items-center gap-1 bg-muted p-0.5 rounded-lg border text-xs">
+          <div className="flex flex-wrap items-center gap-1 bg-muted p-0.5 rounded-lg border text-xs">
             <button
               type="button"
               onClick={() => {
@@ -74,6 +137,32 @@ export function ReportCharts({
                 }`}
             >
               Theo Ngày ({report.daily.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setLeftTableTab('QUARTERLY');
+                setRightChartTab('QUARTERLY');
+              }}
+              className={`px-2.5 py-1 rounded font-semibold cursor-pointer transition-colors ${leftTableTab === 'QUARTERLY'
+                ? 'bg-primary text-primary-foreground shadow-2xs'
+                : 'text-muted-foreground hover:text-foreground'
+                }`}
+            >
+              Theo Quý ({displayYear})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setLeftTableTab('YEARLY');
+                setRightChartTab('YEARLY');
+              }}
+              className={`px-2.5 py-1 rounded font-semibold cursor-pointer transition-colors ${leftTableTab === 'YEARLY'
+                ? 'bg-primary text-primary-foreground shadow-2xs'
+                : 'text-muted-foreground hover:text-foreground'
+                }`}
+            >
+              Theo Năm ({yearlyData.length})
             </button>
             <button
               type="button"
@@ -153,6 +242,148 @@ export function ReportCharts({
                       {money(report.revenue)}
                     </td>
                     <td className="p-3 text-right font-bold">100.0%</td>
+                  </tr>
+                </tfoot>
+              )}
+            </table>
+          )}
+
+          {leftTableTab === 'QUARTERLY' && (
+            <table className="w-full text-left text-xs">
+              <thead className="bg-muted/50 border-b text-muted-foreground font-semibold sticky top-0 bg-background z-10">
+                <tr>
+                  <th className="p-3">Kỳ báo cáo</th>
+                  <th className="p-3 text-center">Số đơn</th>
+                  <th className="p-3 text-center">Số ly</th>
+                  <th className="p-3 text-right">Doanh thu</th>
+                  <th className="p-3 text-center">Tăng trưởng (QoQ)</th>
+                  <th className="p-3 text-right">Tỷ trọng (%)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                <tr className="bg-primary/10 font-bold border-b-2 border-primary/20 text-xs">
+                  <td className="p-3 uppercase text-primary font-bold">
+                    ∑ TỔNG CẢ NĂM {displayYear}
+                  </td>
+                  <td className="p-3 text-center">{count(quarterlyTotals.orders)} đơn</td>
+                  <td className="p-3 text-center">{count(quarterlyTotals.cups)} ly</td>
+                  <td className="p-3 text-right font-mono text-primary font-extrabold">
+                    {money(quarterlyTotals.revenue)}
+                  </td>
+                  <td className="p-3 text-center text-stone-400">—</td>
+                  <td className="p-3 text-right">100.0%</td>
+                </tr>
+                {quarterlyData.map((q) => (
+                  <tr
+                    key={q.quarter}
+                    onClick={() => onSelectQuarter?.(q.quarter)}
+                    className={`transition-colors ${onSelectQuarter ? 'cursor-pointer hover:bg-primary/5' : 'hover:bg-muted/20'}`}
+                    title="Bấm để lọc báo cáo phía trên theo quý này"
+                  >
+                    <td className="p-3 font-bold text-foreground">{q.label}</td>
+                    <td className="p-3 text-center font-semibold">{count(q.orders)} đơn</td>
+                    <td className="p-3 text-center font-semibold">{count(q.cups)} ly</td>
+                    <td className="p-3 text-right font-mono font-bold text-primary">
+                      {money(q.revenue)}
+                    </td>
+                    <td className="p-3 text-center">
+                      {q.growth === null ? (
+                        <span className="text-stone-300">—</span>
+                      ) : q.growth >= 0 ? (
+                        <span className="text-emerald-600 font-bold">▲ +{q.growth.toFixed(1)}%</span>
+                      ) : (
+                        <span className="text-rose-600 font-bold">▼ {q.growth.toFixed(1)}%</span>
+                      )}
+                    </td>
+                    <td className="p-3 text-right font-semibold">{q.ratio.toFixed(1)}%</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot className="bg-primary/5 font-extrabold border-t-2 border-primary/20 text-xs sticky bottom-0 bg-background z-10">
+                <tr>
+                  <td className="p-3 uppercase text-primary">Tổng cả năm {displayYear}:</td>
+                  <td className="p-3 text-center">{count(quarterlyTotals.orders)} đơn</td>
+                  <td className="p-3 text-center">{count(quarterlyTotals.cups)} ly</td>
+                  <td className="p-3 text-right font-mono text-primary text-sm">
+                    {money(quarterlyTotals.revenue)}
+                  </td>
+                  <td className="p-3 text-center text-stone-300">—</td>
+                  <td className="p-3 text-right">100.0%</td>
+                </tr>
+              </tfoot>
+            </table>
+          )}
+
+          {leftTableTab === 'YEARLY' && (
+            <table className="w-full text-left text-xs">
+              <thead className="bg-muted/50 border-b text-muted-foreground font-semibold sticky top-0 bg-background z-10">
+                <tr>
+                  <th className="p-3">Năm báo cáo</th>
+                  <th className="p-3 text-center">Số đơn</th>
+                  <th className="p-3 text-center">Số ly</th>
+                  <th className="p-3 text-right">Doanh thu</th>
+                  <th className="p-3 text-center">Tăng trưởng (YoY)</th>
+                  <th className="p-3 text-right">Tỷ trọng (%)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {yearlyData.length > 0 && (
+                  <tr className="bg-primary/10 font-bold border-b-2 border-primary/20 text-xs">
+                    <td className="p-3 uppercase text-primary font-bold">∑ TỔNG CÁC NĂM</td>
+                    <td className="p-3 text-center">{count(yearlyTotals.orders)} đơn</td>
+                    <td className="p-3 text-center">{count(yearlyTotals.cups)} ly</td>
+                    <td className="p-3 text-right font-mono text-primary font-extrabold">
+                      {money(yearlyTotals.revenue)}
+                    </td>
+                    <td className="p-3 text-center text-stone-400">—</td>
+                    <td className="p-3 text-right">100.0%</td>
+                  </tr>
+                )}
+                {!yearlyData.length ? (
+                  <tr>
+                    <td colSpan={6} className="p-8 text-center text-muted-foreground">
+                      Chưa có dữ liệu doanh thu theo năm.
+                    </td>
+                  </tr>
+                ) : (
+                  yearlyData.map((y) => (
+                    <tr
+                      key={y.year}
+                      onClick={() => onSelectYear?.(y.year)}
+                      className={`transition-colors ${onSelectYear ? 'cursor-pointer hover:bg-primary/5' : 'hover:bg-muted/20'}`}
+                      title="Bấm để lọc báo cáo phía trên theo năm này"
+                    >
+                      <td className="p-3 font-bold text-foreground">{y.label}</td>
+                      <td className="p-3 text-center font-semibold">{count(y.orders)} đơn</td>
+                      <td className="p-3 text-center font-semibold">{count(y.cups)} ly</td>
+                      <td className="p-3 text-right font-mono font-bold text-primary">
+                        {money(y.revenue)}
+                      </td>
+                      <td className="p-3 text-center">
+                        {y.growth === null ? (
+                          <span className="text-stone-300">—</span>
+                        ) : y.growth >= 0 ? (
+                          <span className="text-emerald-600 font-bold">▲ +{y.growth.toFixed(1)}%</span>
+                        ) : (
+                          <span className="text-rose-600 font-bold">▼ {y.growth.toFixed(1)}%</span>
+                        )}
+                      </td>
+                      <td className="p-3 text-right font-semibold">{y.ratio.toFixed(1)}%</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+              {yearlyData.length > 0 && (
+                <tfoot className="bg-primary/5 font-extrabold border-t-2 border-primary/20 text-xs sticky bottom-0 bg-background z-10">
+                  <tr>
+                    <td className="p-3 uppercase text-primary">Tổng các năm:</td>
+                    <td className="p-3 text-center">{count(yearlyTotals.orders)} đơn</td>
+                    <td className="p-3 text-center">{count(yearlyTotals.cups)} ly</td>
+                    <td className="p-3 text-right font-mono text-primary text-sm">
+                      {money(yearlyTotals.revenue)}
+                    </td>
+                    <td className="p-3 text-center text-stone-300">—</td>
+                    <td className="p-3 text-right">100.0%</td>
                   </tr>
                 </tfoot>
               )}
@@ -276,7 +507,7 @@ export function ReportCharts({
         </div>
 
         {/* Tab chọn Biểu đồ trong Sidebar */}
-        <div className="px-3 pt-2 flex gap-3 border-b bg-card">
+        <div className="px-3 pt-2 flex flex-wrap gap-x-3 gap-y-1 border-b bg-card">
           <button
             type="button"
             onClick={() => setRightChartTab('DAILY')}
@@ -286,7 +517,29 @@ export function ReportCharts({
               }`}
           >
             <TrendingUp className="h-3.5 w-3.5" />
-            Doanh thu ngày
+            Theo ngày
+          </button>
+          <button
+            type="button"
+            onClick={() => setRightChartTab('QUARTERLY')}
+            className={`text-xs font-bold pb-2 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${rightChartTab === 'QUARTERLY'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
+          >
+            <Layers className="h-3.5 w-3.5" />
+            Theo Quý
+          </button>
+          <button
+            type="button"
+            onClick={() => setRightChartTab('YEARLY')}
+            className={`text-xs font-bold pb-2 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${rightChartTab === 'YEARLY'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-muted-foreground hover:text-foreground'
+              }`}
+          >
+            <Calendar className="h-3.5 w-3.5" />
+            Theo Năm
           </button>
           <button
             type="button"
@@ -368,6 +621,134 @@ export function ReportCharts({
                         isAnimationActive={false}
                       />
                     </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </>
+          )}
+
+          {rightChartTab === 'QUARTERLY' && (
+            <>
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-bold text-foreground">
+                  Doanh thu 4 Quý (Năm {displayYear})
+                </h4>
+                <span className="text-[11px] font-mono font-bold text-primary">
+                  {money(quarterlyTotals.revenue)}
+                </span>
+              </div>
+              {!quarterlyData.length ? (
+                <p className="py-12 text-center text-xs text-muted-foreground">
+                  Chưa có dữ liệu doanh thu theo quý.
+                </p>
+              ) : (
+                <div
+                  className="h-64 min-w-0"
+                  role="img"
+                  aria-label="Biểu đồ cột doanh thu theo quý"
+                >
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={quarterlyData}
+                      margin={{ left: 8, right: 12, top: 8, bottom: 8 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                      <XAxis dataKey="shortLabel" tick={{ fontSize: 11, fontWeight: 600 }} />
+                      <YAxis
+                        width={60}
+                        tick={{ fontSize: 10 }}
+                        tickFormatter={(val: number) =>
+                          new Intl.NumberFormat('vi-VN', { notation: 'compact' }).format(val)
+                        }
+                      />
+                      <Tooltip
+                        content={({ active, payload }) => {
+                          if (!active || !payload?.length) return null;
+                          const row = payload[0]?.payload as QuarterlyRevenueStat | undefined;
+                          if (!row) return null;
+                          return (
+                            <div className="rounded-lg border bg-popover px-3 py-2 text-xs shadow-md space-y-1">
+                              <p className="font-bold text-foreground">{row.label}</p>
+                              <p className="font-mono font-bold text-primary">
+                                Doanh thu: {money(row.revenue)}
+                              </p>
+                              <p className="text-muted-foreground">
+                                Số đơn: {count(row.orders)} đơn · {count(row.cups)} ly
+                              </p>
+                            </div>
+                          );
+                        }}
+                      />
+                      <Bar dataKey="revenue" name="Doanh thu" radius={[5, 5, 0, 0]} maxBarSize={40}>
+                        {quarterlyData.map((q, i) => (
+                          <Cell key={q.quarter} fill={colors[i % colors.length]} />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </>
+          )}
+
+          {rightChartTab === 'YEARLY' && (
+            <>
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-bold text-foreground">
+                  So sánh doanh thu theo từng Năm
+                </h4>
+                <span className="text-[11px] font-mono font-bold text-primary">
+                  {money(yearlyTotals.revenue)}
+                </span>
+              </div>
+              {!yearlyData.length ? (
+                <p className="py-12 text-center text-xs text-muted-foreground">
+                  Chưa có dữ liệu doanh thu theo năm.
+                </p>
+              ) : (
+                <div
+                  className="h-64 min-w-0"
+                  role="img"
+                  aria-label="Biểu đồ cột doanh thu theo năm"
+                >
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      data={yearlyData}
+                      margin={{ left: 8, right: 12, top: 8, bottom: 8 }}
+                    >
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                      <XAxis dataKey="label" tick={{ fontSize: 11, fontWeight: 600 }} />
+                      <YAxis
+                        width={60}
+                        tick={{ fontSize: 10 }}
+                        tickFormatter={(val: number) =>
+                          new Intl.NumberFormat('vi-VN', { notation: 'compact' }).format(val)
+                        }
+                      />
+                      <Tooltip
+                        content={({ active, payload }) => {
+                          if (!active || !payload?.length) return null;
+                          const row = payload[0]?.payload as YearlyRevenueStat | undefined;
+                          if (!row) return null;
+                          return (
+                            <div className="rounded-lg border bg-popover px-3 py-2 text-xs shadow-md space-y-1">
+                              <p className="font-bold text-foreground">{row.label}</p>
+                              <p className="font-mono font-bold text-primary">
+                                Doanh thu: {money(row.revenue)}
+                              </p>
+                              <p className="text-muted-foreground">
+                                Số đơn: {count(row.orders)} đơn · {count(row.cups)} ly
+                              </p>
+                            </div>
+                          );
+                        }}
+                      />
+                      <Bar dataKey="revenue" name="Doanh thu" radius={[5, 5, 0, 0]} maxBarSize={44}>
+                        {yearlyData.map((y, i) => (
+                          <Cell key={y.year} fill={colors[i % colors.length]} />
+                        ))}
+                      </Bar>
+                    </BarChart>
                   </ResponsiveContainer>
                 </div>
               )}

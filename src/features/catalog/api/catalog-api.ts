@@ -1,6 +1,6 @@
 import { httpClient } from '@/shared/api/http-client';
 import type { Category, Topping, Product, ProductFilterParams, ProductVariant } from '@/shared/types/catalog.types';
-import type { PageResponse } from '@/shared/types/common.types';
+import type { ExcelImportResponse, PageResponse } from '@/shared/types/common.types';
 
 interface BackendCategory {
   id: number;
@@ -97,23 +97,33 @@ function productWritePayload(data: ProductWriteData) {
   };
 }
 
+async function getProductsPage(params?: ProductFilterParams, signal?: AbortSignal) {
+  const query = {
+    categoryId: params?.danhMucId,
+    keyword: params?.search,
+    keywords: params?.keywords,
+    matchMode: params?.matchMode,
+    maxPrice: params?.maxPrice,
+    page: params?.page,
+    size: params?.size,
+    sort: params?.sort,
+  };
+  const response = await httpClient.get<unknown, Pick<PageResponse<BackendProduct>, 'content' | 'totalPages' | 'totalElements'>>(
+    '/products',
+    { params: query, paramsSerializer: { indexes: null }, signal },
+  );
+  return { ...response, content: response.content.map((product) => mapProduct(product)) };
+}
+
 export const catalogApi = {
   getCategories: async (): Promise<Category[]> => {
     const response = (await httpClient.get('/categories')) as unknown as BackendCategory[];
     return response.map(mapCategory);
   },
 
-  getProducts: async (params?: ProductFilterParams): Promise<Product[]> => {
-    const query = {
-      categoryId: params?.danhMucId,
-      keyword: params?.search,
-      page: params?.page,
-      size: params?.size,
-      sort: params?.sort,
-    };
-    const response = (await httpClient.get('/products', { params: query })) as unknown as PageResponse<BackendProduct>;
-    return response.content.map((product) => mapProduct(product));
-  },
+  getProductsPage,
+  getProducts: async (params?: ProductFilterParams): Promise<Product[]> =>
+    (await getProductsPage(params)).content,
 
   getProductById: async (id: number): Promise<Product | null> => {
     const product = (await httpClient.get(`/products/${id}`)) as unknown as BackendProduct;
@@ -122,6 +132,11 @@ export const catalogApi = {
       httpClient.get('/toppings') as unknown as Promise<BackendTopping[]>,
     ]);
     return mapProduct(product, variants.map(mapVariant), toppings.map(mapTopping));
+  },
+
+  getProductVariants: async (productId: number): Promise<ProductVariant[]> => {
+    const variants = (await httpClient.get(`/products/${productId}/variants`)) as unknown as BackendVariant[];
+    return variants.map(mapVariant);
   },
 
   getToppings: async (): Promise<Topping[]> => {
@@ -172,4 +187,38 @@ export const catalogApi = {
   },
 
   deleteTopping: (id: number): Promise<void> => httpClient.delete(`/toppings/${id}`) as unknown as Promise<void>,
+
+  downloadProductImportTemplate: async (): Promise<void> => {
+    const raw = (await httpClient.get('/products/import-template', {
+      responseType: 'blob',
+    })) as unknown as BlobPart;
+    const blob =
+      raw instanceof Blob
+        ? raw
+        : new Blob([raw], {
+            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'mau-nhap-san-pham.xlsx';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
+
+  importProductsExcel: async (
+    file: File,
+    options?: { preview?: boolean; skipErrors?: boolean },
+  ): Promise<ExcelImportResponse> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return (await httpClient.post('/products/import', formData, {
+      params: {
+        preview: Boolean(options?.preview),
+        skipErrors: Boolean(options?.skipErrors),
+      },
+    })) as unknown as ExcelImportResponse;
+  },
 };

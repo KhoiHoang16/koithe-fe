@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from '@/shared/components/ui/select';
 import { catalogApi } from '@/features/catalog/api/catalog-api';
+import { ProductPhoto } from '@/features/catalog/components/product-photo';
 import { useCartStore } from '@/shared/stores/cart-store';
 import { LoadingScreen } from '@/shared/components/feedback/loading-spinner';
 import type { SelectedTopping } from '@/shared/types/order.types';
@@ -175,15 +176,10 @@ export function ProductDetailPage() {
                 </div>
 
                 {/* Static Square Image (Crisp, centered, no zoom) */}
-                {product.hinhAnh ? (
-                  <img
-                    src={product.hinhAnh}
-                    alt={product.tenSanPham}
-                    className="w-full h-full object-contain max-h-[92%] drop-shadow-md select-none"
-                  />
-                ) : (
-                  <span className="text-7xl">🧋</span>
-                )}
+                <ProductPhoto
+                  product={product}
+                  className="w-full h-full object-contain max-h-[92%] drop-shadow-md select-none"
+                />
               </div>
 
               {/* Text Information Directly Below the Square Image */}

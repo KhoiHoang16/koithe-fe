@@ -5,6 +5,7 @@ import {
   Printer,
   Layers,
   CalendarRange,
+  Calendar,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuthStore } from '@/shared/stores/auth-store';
@@ -13,12 +14,18 @@ import { reportApi } from '../api/report-api';
 import { orderApi } from '@/features/orders/api/order-api';
 import {
   presetRange,
+  quarterRange,
+  yearRange,
   validateRange,
   type ReportPreset,
   type ReportRange,
 } from '../lib/report-data';
 import { money, count, dateLabel, reportError } from '../lib/presentation';
-import { ReportCharts } from './report-charts';
+import {
+  ReportCharts,
+  type QuarterlyRevenueStat,
+  type YearlyRevenueStat,
+} from './report-charts';
 import { PeriodicRevenueMatrix } from './periodic-revenue-matrix';
 import { exportToExcel } from '@/shared/libs/excel-helper';
 
@@ -29,6 +36,9 @@ export function ReportDashboard() {
   const [range, setRange] = useState<ReportRange>(() => presetRange('today'));
   const [draft, setDraft] = useState(range);
   const [preset, setPreset] = useState<ReportPreset | null>('today');
+  const currentYear = new Date().getFullYear();
+  const [selectedYear, setSelectedYear] = useState<number>(currentYear);
+  const [selectedPeriodKey, setSelectedPeriodKey] = useState<string | null>(null);
   const [validation, setValidation] = useState<string | null>(null);
 
   const query = useQuery({
@@ -52,6 +62,27 @@ export function ReportDashboard() {
     setRange(next);
     setDraft(next);
     setPreset(value);
+    setSelectedPeriodKey(null);
+    setValidation(null);
+  }
+
+  function chooseYear(year: number) {
+    const next = yearRange(year);
+    setSelectedYear(year);
+    setRange(next);
+    setDraft(next);
+    setPreset(null);
+    setSelectedPeriodKey(`YEAR_${year}`);
+    setValidation(null);
+  }
+
+  function chooseQuarter(year: number, quarter: 1 | 2 | 3 | 4) {
+    const next = quarterRange(year, quarter);
+    setSelectedYear(year);
+    setRange(next);
+    setDraft(next);
+    setPreset(null);
+    setSelectedPeriodKey(`Q${quarter}_${year}`);
     setValidation(null);
   }
 
@@ -63,6 +94,7 @@ export function ReportDashboard() {
       if (next.from === range.from && next.to === range.to) void query.refetch();
       else setRange({ ...next });
       setPreset(null);
+      setSelectedPeriodKey(null);
     } catch (error) {
       setValidation(reportError(error));
     }
@@ -137,6 +169,89 @@ export function ReportDashboard() {
       hourlyStats: hours,
     };
   }, [allOrders, range.from, range.to, report]);
+
+  const availableYears = useMemo(() => {
+    const set = new Set<number>([currentYear, currentYear - 1, currentYear - 2]);
+    allOrders.forEach((o) => {
+      if (o.createdAt) {
+        const y = new Date(o.createdAt).getFullYear();
+        if (Number.isFinite(y)) set.add(y);
+      }
+    });
+    return Array.from(set).sort((a, b) => b - a);
+  }, [allOrders, currentYear]);
+
+  // Tổng hợp doanh thu 4 Quý của năm đang chọn & từng Năm từ danh sách đơn hàng hợp lệ
+  const { quarterlyRevenueStats, yearlyRevenueStats } = useMemo(() => {
+    const validOrders = allOrders.filter((o) => o.trangThai !== 'CANCELLED');
+
+    const qList = [
+      { quarter: 1 as const, label: 'Quý 1 (Tháng 1 – 3)', shortLabel: 'Quý 1', orders: 0, cups: 0, revenue: 0 },
+      { quarter: 2 as const, label: 'Quý 2 (Tháng 4 – 6)', shortLabel: 'Quý 2', orders: 0, cups: 0, revenue: 0 },
+      { quarter: 3 as const, label: 'Quý 3 (Tháng 7 – 9)', shortLabel: 'Quý 3', orders: 0, cups: 0, revenue: 0 },
+      { quarter: 4 as const, label: 'Quý 4 (Tháng 10 – 12)', shortLabel: 'Quý 4', orders: 0, cups: 0, revenue: 0 },
+    ];
+
+    const yAsc = [...availableYears].sort((a, b) => a - b);
+    const yMap = new Map<number, { orders: number; cups: number; revenue: number }>();
+    yAsc.forEach((y) => yMap.set(y, { orders: 0, cups: 0, revenue: 0 }));
+
+    validOrders.forEach((o) => {
+      if (!o.createdAt) return;
+      const d = new Date(o.createdAt);
+      const y = d.getFullYear();
+      const m = d.getMonth();
+      const qIdx = Math.floor(m / 3);
+      const cups = o.chiTietList?.reduce((c, i) => c + i.soLuong, 0) || 1;
+      const rev = o.tongThanhToan || 0;
+
+      if (y === selectedYear && qIdx >= 0 && qIdx <= 3) {
+        qList[qIdx].orders += 1;
+        qList[qIdx].cups += cups;
+        qList[qIdx].revenue += rev;
+      }
+
+      const yBucket = yMap.get(y);
+      if (yBucket) {
+        yBucket.orders += 1;
+        yBucket.cups += cups;
+        yBucket.revenue += rev;
+      }
+    });
+
+    const totalQRev = qList.reduce((s, q) => s + q.revenue, 0);
+    const qStats: QuarterlyRevenueStat[] = qList.map((q, idx) => {
+      const prev = idx > 0 ? qList[idx - 1] : null;
+      const growth =
+        prev && prev.revenue > 0 ? ((q.revenue - prev.revenue) / prev.revenue) * 100 : null;
+      return {
+        ...q,
+        aov: q.orders > 0 ? q.revenue / q.orders : 0,
+        ratio: totalQRev > 0 ? (q.revenue / totalQRev) * 100 : 0,
+        growth,
+      };
+    });
+
+    const yRaw = yAsc.map((y) => ({
+      year: y,
+      label: `Năm ${y}`,
+      ...(yMap.get(y) || { orders: 0, cups: 0, revenue: 0 }),
+    }));
+    const totalYRev = yRaw.reduce((s, y) => s + y.revenue, 0);
+    const yStats: YearlyRevenueStat[] = yRaw.map((y, idx) => {
+      const prev = idx > 0 ? yRaw[idx - 1] : null;
+      const growth =
+        prev && prev.revenue > 0 ? ((y.revenue - prev.revenue) / prev.revenue) * 100 : null;
+      return {
+        ...y,
+        aov: y.orders > 0 ? y.revenue / y.orders : 0,
+        ratio: totalYRev > 0 ? (y.revenue / totalYRev) * 100 : 0,
+        growth,
+      };
+    });
+
+    return { quarterlyRevenueStats: qStats, yearlyRevenueStats: yStats };
+  }, [allOrders, availableYears, selectedYear]);
 
   if (!allowed) return <p role="alert">Bạn không có quyền xem báo cáo.</p>;
 
@@ -270,6 +385,48 @@ export function ReportDashboard() {
               ))}
             </div>
 
+            <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+              <div className="flex items-center gap-1.5 rounded-lg border bg-muted/50 px-2.5 py-1 text-xs">
+                <Calendar className="h-3.5 w-3.5 text-muted-foreground" />
+                <span className="font-semibold text-muted-foreground">Năm:</span>
+                <select
+                  value={selectedYear}
+                  onChange={(e) => chooseYear(Number(e.target.value))}
+                  aria-label="Chọn năm xem doanh thu"
+                  className="bg-transparent font-bold text-primary focus:outline-none cursor-pointer"
+                >
+                  {availableYears.map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <Button
+                type="button"
+                size="sm"
+                variant={selectedPeriodKey === `YEAR_${selectedYear}` ? 'default' : 'outline'}
+                onClick={() => chooseYear(selectedYear)}
+                className="text-xs font-medium cursor-pointer"
+              >
+                Cả năm {selectedYear}
+              </Button>
+
+              {([1, 2, 3, 4] as const).map((q) => (
+                <Button
+                  key={q}
+                  type="button"
+                  size="sm"
+                  variant={selectedPeriodKey === `Q${q}_${selectedYear}` ? 'default' : 'outline'}
+                  onClick={() => chooseQuarter(selectedYear, q)}
+                  className="text-xs font-medium cursor-pointer"
+                >
+                  Quý {q} (T{q * 3 - 2}–T{q * 3})
+                </Button>
+              ))}
+            </div>
+
             <form onSubmit={submit} noValidate className="flex flex-wrap items-end gap-3">
               <label className="min-w-0 space-y-1 text-xs font-semibold">
                 <span>Từ ngày (Ngày A)</span>
@@ -280,6 +437,7 @@ export function ReportDashboard() {
                   onChange={(event) => {
                     setDraft((old) => ({ ...old, from: event.target.value }));
                     setPreset(null);
+                    setSelectedPeriodKey(null);
                     setValidation(null);
                   }}
                 />
@@ -294,6 +452,7 @@ export function ReportDashboard() {
                   onChange={(event) => {
                     setDraft((old) => ({ ...old, to: event.target.value }));
                     setPreset(null);
+                    setSelectedPeriodKey(null);
                     setValidation(null);
                   }}
                 />
@@ -431,7 +590,15 @@ export function ReportDashboard() {
                 )}
 
                 <div className="print:hidden">
-                  <ReportCharts report={report} hourlyData={hourlyStats} />
+                  <ReportCharts
+                    report={report}
+                    hourlyData={hourlyStats}
+                    selectedYear={selectedYear}
+                    quarterlyData={quarterlyRevenueStats}
+                    yearlyData={yearlyRevenueStats}
+                    onSelectQuarter={(q) => chooseQuarter(selectedYear, q)}
+                    onSelectYear={(y) => chooseYear(y)}
+                  />
                 </div>
               </>
             )

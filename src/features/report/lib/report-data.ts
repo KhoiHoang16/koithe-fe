@@ -78,6 +78,23 @@ export function presetRange(preset: ReportPreset, now = new Date()): ReportRange
 
   return { from: to, to };
 }
+
+export function quarterRange(year: number, quarter: 1 | 2 | 3 | 4): ReportRange {
+  const startMonth = (quarter - 1) * 3 + 1;
+  const endMonth = quarter * 3;
+  const lastDay = new Date(year, endMonth, 0).getDate();
+  return {
+    from: `${year}-${String(startMonth).padStart(2, '0')}-01`,
+    to: `${year}-${String(endMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`,
+  };
+}
+
+export function yearRange(year: number): ReportRange {
+  return {
+    from: `${year}-01-01`,
+    to: `${year}-12-31`,
+  };
+}
 export function validateRange(range: ReportRange): ReportRange {
   for (const value of [range.from, range.to]) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(value))
