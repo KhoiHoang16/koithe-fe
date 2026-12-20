@@ -92,6 +92,17 @@ const CHART_PALETTE = [
   '#0f766e', // Xanh cổ vịt
 ];
 
+const MONTH_WINDOWS: {
+  id: 0 | 1 | 2;
+  label: string;
+  shortLabel: string;
+  months: number[];
+}[] = [
+  { id: 0, label: 'Tháng 1 – 4', shortLabel: 'T1–T4', months: [0, 1, 2, 3] },
+  { id: 1, label: 'Tháng 5 – 8', shortLabel: 'T5–T8', months: [4, 5, 6, 7] },
+  { id: 2, label: 'Tháng 9 – 12', shortLabel: 'T9–T12', months: [8, 9, 10, 11] },
+];
+
 export function PeriodicRevenueMatrix() {
   const currentUser = useAuthStore((state) => state.user);
   const currentYear = new Date().getFullYear();
@@ -107,11 +118,15 @@ export function PeriodicRevenueMatrix() {
 
   // States cho Report theo Sản phẩm (Mặc định UI là 4 Quý của năm hiện hành)
   const [productPeriodMode, setProductPeriodMode] = useState<'QUARTER' | 'MONTH' | 'YEAR'>('QUARTER');
+  const [monthWindowIdx, setMonthWindowIdx] = useState<0 | 1 | 2>(
+    () => Math.min(2, Math.floor(new Date().getMonth() / 4)) as 0 | 1 | 2,
+  );
+  const activeMonthWindow = MONTH_WINDOWS[monthWindowIdx];
   const [productTopFilter, setProductTopFilter] = useState<'ALL' | 'TOP_10' | 'TOP_5' | 'TOP_1'>('ALL');
   const [selectedProductSpotlight, setSelectedProductSpotlight] = useState<string>('ALL');
   const [productCategoryFilter, setProductCategoryFilter] = useState<string>('ALL');
   const [productChartMetric, setProductChartMetric] = useState<'REVENUE' | 'CUPS'>('REVENUE');
-  const [quarterFocus, setQuarterFocus] = useState<'ALL' | 'Q1' | 'Q2' | 'Q3' | 'Q4'>('ALL');
+  const [periodFocus, setPeriodFocus] = useState<string>('ALL');
   const [hoveredProduct, setHoveredProduct] = useState<string | null>(null);
   const [isChartExpanded, setIsChartExpanded] = useState<boolean>(false);
 
@@ -509,11 +524,15 @@ export function PeriodicRevenueMatrix() {
       const totalRevenue =
         productPeriodMode === 'YEAR'
           ? yearList.reduce((s, y) => s + (row.yearRevenue[y] || 0), 0)
-          : row.q1Revenue + row.q2Revenue + row.q3Revenue + row.q4Revenue;
+          : productPeriodMode === 'MONTH'
+            ? activeMonthWindow.months.reduce((s, mIdx) => s + (row.monthRevenue[mIdx] || 0), 0)
+            : row.q1Revenue + row.q2Revenue + row.q3Revenue + row.q4Revenue;
       const totalCups =
         productPeriodMode === 'YEAR'
           ? yearList.reduce((s, y) => s + (row.yearCups[y] || 0), 0)
-          : row.q1Cups + row.q2Cups + row.q3Cups + row.q4Cups;
+          : productPeriodMode === 'MONTH'
+            ? activeMonthWindow.months.reduce((s, mIdx) => s + (row.monthCups[mIdx] || 0), 0)
+            : row.q1Cups + row.q2Cups + row.q3Cups + row.q4Cups;
       return {
         ...row,
         totalRevenue,
@@ -526,7 +545,7 @@ export function PeriodicRevenueMatrix() {
         ? b.totalRevenue - a.totalRevenue
         : b.totalCups - a.totalCups,
     );
-  }, [orders, selectedYear, products, yearList, productPeriodMode, productChartMetric]);
+  }, [orders, selectedYear, products, yearList, productPeriodMode, productChartMetric, activeMonthWindow]);
 
   // Danh sách sản phẩm sau khi áp dụng các nút lọc theo ý người dùng (Top 10, Top 5, 1 SP bán chạy...)
   const filteredProductMatrix = useMemo(() => {
@@ -603,9 +622,9 @@ export function PeriodicRevenueMatrix() {
         ];
       }
       if (productPeriodMode === 'MONTH') {
-        return Array.from({ length: 12 }, (_, i) => ({
-          name: `Tháng ${i + 1}`,
-          value: isRev ? item.monthRevenue[i] : item.monthCups[i],
+        return activeMonthWindow.months.map((mIdx) => ({
+          name: `Tháng ${mIdx + 1}`,
+          value: isRev ? item.monthRevenue[mIdx] : item.monthCups[mIdx],
         }));
       }
       return yearList.map((y) => ({
@@ -625,45 +644,80 @@ export function PeriodicRevenueMatrix() {
       'Quý 4': isRev ? r.q4Revenue : r.q4Cups,
       value: isRev ? r.totalRevenue : r.totalCups,
     }));
-  }, [filteredProductMatrix, productChartMetric, productPeriodMode, yearList]);
+  }, [filteredProductMatrix, productChartMetric, productPeriodMode, yearList, activeMonthWindow]);
 
-  // Dữ liệu biểu đồ theo kỳ đồng bộ theo bộ lọc (Top 5 -> Top 5, Top 10 -> Top 10, Tất cả -> Tất cả), vừa khít 100% khung không cuộn ngang
-  const quarterRankedData = useMemo(() => {
+  // Cấu hình danh sách kỳ (4 Quý / 4 Tháng thu gọn / 3 Năm) đồng bộ cho cả Biểu đồ nhóm cột, Thanh lọc kỳ và Chú giải
+  const periodDefinitions = useMemo(() => {
     const isRev = productChartMetric === 'REVENUE';
+    if (productPeriodMode === 'QUARTER') {
+      return [
+        {
+          key: 'Q1',
+          axisLabel: 'Quý 1',
+          fullLabel: 'Quý 1',
+          tabLabel: 'Quý 1',
+          getValue: (p: (typeof filteredProductMatrix)[number]) => (isRev ? p.q1Revenue : p.q1Cups),
+        },
+        {
+          key: 'Q2',
+          axisLabel: 'Quý 2',
+          fullLabel: 'Quý 2',
+          tabLabel: 'Quý 2',
+          getValue: (p: (typeof filteredProductMatrix)[number]) => (isRev ? p.q2Revenue : p.q2Cups),
+        },
+        {
+          key: 'Q3',
+          axisLabel: 'Quý 3',
+          fullLabel: 'Quý 3',
+          tabLabel: 'Quý 3',
+          getValue: (p: (typeof filteredProductMatrix)[number]) => (isRev ? p.q3Revenue : p.q3Cups),
+        },
+        {
+          key: 'Q4',
+          axisLabel: 'Quý 4',
+          fullLabel: 'Quý 4',
+          tabLabel: 'Quý 4',
+          getValue: (p: (typeof filteredProductMatrix)[number]) => (isRev ? p.q4Revenue : p.q4Cups),
+        },
+      ];
+    }
+
+    if (productPeriodMode === 'MONTH') {
+      return activeMonthWindow.months.map((mIdx) => ({
+        key: `M${mIdx + 1}`,
+        axisLabel: `Tháng ${mIdx + 1}`,
+        fullLabel: `Tháng ${mIdx + 1}`,
+        tabLabel: `Tháng ${mIdx + 1}`,
+        getValue: (p: (typeof filteredProductMatrix)[number]) =>
+          isRev ? p.monthRevenue[mIdx] || 0 : p.monthCups[mIdx] || 0,
+      }));
+    }
+
+    return yearList.map((y) => ({
+      key: `Y${y}`,
+      axisLabel: `Năm ${y}`,
+      fullLabel: `Năm ${y}`,
+      tabLabel: `Năm ${y}`,
+      getValue: (p: (typeof filteredProductMatrix)[number]) =>
+        isRev ? p.yearRevenue[y] || 0 : p.yearCups[y] || 0,
+    }));
+  }, [productPeriodMode, productChartMetric, yearList, activeMonthWindow]);
+
+  // Dữ liệu biểu đồ xếp hạng theo kỳ (dùng chung cho 4 Quý, 12 Tháng và Theo Năm)
+  const periodRankedData = useMemo(() => {
     const limit =
       productTopFilter === 'TOP_5'
         ? 5
         : productTopFilter === 'TOP_10'
           ? 10
           : filteredProductMatrix.length;
-    const quarters = [
-      { name: 'Quý 1', key: 'q1' as const },
-      { name: 'Quý 2', key: 'q2' as const },
-      { name: 'Quý 3', key: 'q3' as const },
-      { name: 'Quý 4', key: 'q4' as const },
-    ];
 
-    return quarters.map((q) => {
+    return periodDefinitions.map((period) => {
       const ranked = filteredProductMatrix
-        .map((p) => {
-          const val =
-            q.key === 'q1'
-              ? isRev
-                ? p.q1Revenue
-                : p.q1Cups
-              : q.key === 'q2'
-                ? isRev
-                  ? p.q2Revenue
-                  : p.q2Cups
-                : q.key === 'q3'
-                  ? isRev
-                    ? p.q3Revenue
-                    : p.q3Cups
-                  : isRev
-                    ? p.q4Revenue
-                    : p.q4Cups;
-          return { productName: p.productName, val };
-        })
+        .map((p) => ({
+          productName: p.productName,
+          val: period.getValue(p),
+        }))
         .filter((item) => item.val > 0)
         .sort((a, b) => b.val - a.val)
         .slice(0, limit)
@@ -674,11 +728,15 @@ export function PeriodicRevenueMatrix() {
         }));
 
       const row: {
+        key: string;
         name: string;
+        fullLabel: string;
         items: typeof ranked;
         [key: string]: unknown;
       } = {
-        name: q.name,
+        key: period.key,
+        name: period.axisLabel,
+        fullLabel: period.fullLabel,
         items: ranked,
       };
 
@@ -689,35 +747,24 @@ export function PeriodicRevenueMatrix() {
 
       return row;
     });
-  }, [filteredProductMatrix, productChartMetric, productTopFilter]);
+  }, [filteredProductMatrix, periodDefinitions, productTopFilter]);
 
-  const maxQuarterBars = useMemo(
-    () => Math.max(1, ...quarterRankedData.map((q) => q.items.length)),
-    [quarterRankedData],
+  const maxPeriodBars = useMemo(
+    () => Math.max(1, ...periodRankedData.map((p) => p.items.length)),
+    [periodRankedData],
   );
 
-  // Dữ liệu biểu đồ cột ngang khi soi riêng 1 Quý (hiển thị đầy đủ các món bán trong quý đó)
-  const singleQuarterChartData = useMemo(() => {
-    if (quarterFocus === 'ALL') return [];
-    const isRev = productChartMetric === 'REVENUE';
+  const activeFocusedPeriod = useMemo(
+    () => (periodFocus === 'ALL' ? null : periodDefinitions.find((p) => p.key === periodFocus) ?? null),
+    [periodFocus, periodDefinitions],
+  );
+
+  // Dữ liệu biểu đồ cột ngang khi soi riêng 1 Kỳ cụ thể (1 Quý, 1 Tháng hoặc 1 Năm)
+  const singlePeriodChartData = useMemo(() => {
+    if (!activeFocusedPeriod) return [];
     return filteredProductMatrix
       .map((p) => {
-        const val =
-          quarterFocus === 'Q1'
-            ? isRev
-              ? p.q1Revenue
-              : p.q1Cups
-            : quarterFocus === 'Q2'
-              ? isRev
-                ? p.q2Revenue
-                : p.q2Cups
-              : quarterFocus === 'Q3'
-                ? isRev
-                  ? p.q3Revenue
-                  : p.q3Cups
-                : isRev
-                  ? p.q4Revenue
-                  : p.q4Cups;
+        const val = activeFocusedPeriod.getValue(p);
         return {
           name: p.productName.length > 18 ? `${p.productName.slice(0, 16)}…` : p.productName,
           fullName: p.productName,
@@ -726,26 +773,88 @@ export function PeriodicRevenueMatrix() {
       })
       .filter((d) => d.value > 0)
       .sort((a, b) => b.value - a.value);
-  }, [filteredProductMatrix, productChartMetric, quarterFocus]);
+  }, [filteredProductMatrix, activeFocusedPeriod]);
 
-  // Xuất file Excel Ma trận Doanh thu Sản phẩm theo Quý
+  // Xuất file Excel Ma trận Doanh thu Sản phẩm theo chế độ Kỳ đang chọn (Quý / Tháng / Năm)
   const handleExportMatrixExcel = () => {
     try {
-      exportToExcel({
-        filename: `BaoCao_MaTran_SanPham_TheoQuy_Nam${selectedYear}`,
-        sheetName: `Doanh thu Năm ${selectedYear}`,
-        data: productQuarterMatrix,
-        columns: [
-          { header: 'Sản phẩm', key: 'productName', width: 28 },
-          { header: 'Danh mục', key: 'categoryName', width: 16 },
-          { header: 'Quý 1 (₫)', key: 'q1Revenue', width: 15, format: (v) => Number(v || 0) },
-          { header: 'Quý 2 (₫)', key: 'q2Revenue', width: 15, format: (v) => Number(v || 0) },
-          { header: 'Quý 3 (₫)', key: 'q3Revenue', width: 15, format: (v) => Number(v || 0) },
-          { header: 'Quý 4 (₫)', key: 'q4Revenue', width: 15, format: (v) => Number(v || 0) },
-          { header: 'Tổng cả năm (₫)', key: 'totalRevenue', width: 18, format: (v) => Number(v || 0) },
-          { header: 'Tổng số ly', key: 'totalCups', width: 12, format: (v) => Number(v || 0) },
-        ],
-      });
+      if (productPeriodMode === 'MONTH') {
+        const monthRows = productQuarterMatrix.map((r) => {
+          const rowObj: Record<string, unknown> = {
+            productName: r.productName,
+            categoryName: r.categoryName,
+          };
+          activeMonthWindow.months.forEach((mIdx) => {
+            rowObj[`m${mIdx + 1}`] = r.monthRevenue[mIdx] || 0;
+          });
+          rowObj.totalRevenue = r.totalRevenue;
+          rowObj.totalCups = r.totalCups;
+          return rowObj;
+        });
+        exportToExcel({
+          filename: `BaoCao_MaTran_SanPham_${activeMonthWindow.shortLabel}_Nam${selectedYear}`,
+          sheetName: `${activeMonthWindow.shortLabel} ${selectedYear}`,
+          data: monthRows,
+          columns: [
+            { header: 'Sản phẩm', key: 'productName', width: 28 },
+            { header: 'Danh mục', key: 'categoryName', width: 16 },
+            ...activeMonthWindow.months.map((mIdx) => ({
+              header: `Tháng ${mIdx + 1} (₫)`,
+              key: `m${mIdx + 1}`,
+              width: 15,
+              format: (v: unknown) => Number(v || 0),
+            })),
+            { header: `Tổng 4 tháng (₫)`, key: 'totalRevenue', width: 18, format: (v) => Number(v || 0) },
+            { header: 'Tổng số ly', key: 'totalCups', width: 12, format: (v) => Number(v || 0) },
+          ],
+        });
+      } else if (productPeriodMode === 'YEAR') {
+        const yearRows = productQuarterMatrix.map((r) => {
+          const rowObj: Record<string, unknown> = {
+            productName: r.productName,
+            categoryName: r.categoryName,
+          };
+          yearList.forEach((y) => {
+            rowObj[`y${y}`] = r.yearRevenue[y] || 0;
+          });
+          rowObj.totalRevenue = r.totalRevenue;
+          rowObj.totalCups = r.totalCups;
+          return rowObj;
+        });
+        exportToExcel({
+          filename: `BaoCao_MaTran_SanPham_TheoNam_${yearList[0]}_${yearList[yearList.length - 1]}`,
+          sheetName: 'So sanh theo Nam',
+          data: yearRows,
+          columns: [
+            { header: 'Sản phẩm', key: 'productName', width: 28 },
+            { header: 'Danh mục', key: 'categoryName', width: 16 },
+            ...yearList.map((y) => ({
+              header: `Năm ${y} (₫)`,
+              key: `y${y}`,
+              width: 16,
+              format: (v: unknown) => Number(v || 0),
+            })),
+            { header: 'Tổng cộng (₫)', key: 'totalRevenue', width: 18, format: (v) => Number(v || 0) },
+            { header: 'Tổng số ly', key: 'totalCups', width: 12, format: (v) => Number(v || 0) },
+          ],
+        });
+      } else {
+        exportToExcel({
+          filename: `BaoCao_MaTran_SanPham_TheoQuy_Nam${selectedYear}`,
+          sheetName: `Doanh thu Năm ${selectedYear}`,
+          data: productQuarterMatrix,
+          columns: [
+            { header: 'Sản phẩm', key: 'productName', width: 28 },
+            { header: 'Danh mục', key: 'categoryName', width: 16 },
+            { header: 'Quý 1 (₫)', key: 'q1Revenue', width: 15, format: (v) => Number(v || 0) },
+            { header: 'Quý 2 (₫)', key: 'q2Revenue', width: 15, format: (v) => Number(v || 0) },
+            { header: 'Quý 3 (₫)', key: 'q3Revenue', width: 15, format: (v) => Number(v || 0) },
+            { header: 'Quý 4 (₫)', key: 'q4Revenue', width: 15, format: (v) => Number(v || 0) },
+            { header: 'Tổng cả năm (₫)', key: 'totalRevenue', width: 18, format: (v) => Number(v || 0) },
+            { header: 'Tổng số ly', key: 'totalCups', width: 12, format: (v) => Number(v || 0) },
+          ],
+        });
+      }
       toast.success('Đã xuất thành công bảng ma trận doanh thu ra file Excel (.xlsx)!');
     } catch {
       toast.error('Có lỗi xảy ra khi xuất file Excel');
@@ -1005,7 +1114,7 @@ export function PeriodicRevenueMatrix() {
                         <tr className="bg-primary/10 font-bold border-b-2 border-primary/20 text-xs">
                           <td className="p-3 uppercase text-primary font-bold">
                             <div className="flex items-center gap-1.5">
-                              <span className="font-mono text-xs">∑</span>
+
                               <span>TỔNG CỘNG CẢ NĂM {selectedYear}:</span>
                             </div>
                           </td>
@@ -1133,7 +1242,7 @@ export function PeriodicRevenueMatrix() {
                         <tr className="bg-primary/10 font-bold border-b-2 border-primary/20 text-xs">
                           <td className="p-3 uppercase text-primary font-bold">
                             <div className="flex items-center gap-1.5">
-                              <span className="font-mono text-xs">∑</span>
+
                               <span>TỔNG CỘNG CẢ NĂM {selectedYear}:</span>
                             </div>
                           </td>
@@ -1499,7 +1608,10 @@ export function PeriodicRevenueMatrix() {
                       type="button"
                       size="sm"
                       variant={productPeriodMode === 'QUARTER' ? 'default' : 'outline'}
-                      onClick={() => setProductPeriodMode('QUARTER')}
+                      onClick={() => {
+                        setProductPeriodMode('QUARTER');
+                        setPeriodFocus('ALL');
+                      }}
                       className="h-8 text-xs font-semibold cursor-pointer"
                     >
                       Theo Quý (4 Quý Năm {selectedYear} • Mặc định)
@@ -1508,16 +1620,43 @@ export function PeriodicRevenueMatrix() {
                       type="button"
                       size="sm"
                       variant={productPeriodMode === 'MONTH' ? 'default' : 'outline'}
-                      onClick={() => setProductPeriodMode('MONTH')}
+                      onClick={() => {
+                        setProductPeriodMode('MONTH');
+                        setPeriodFocus('ALL');
+                      }}
                       className="h-8 text-xs font-semibold cursor-pointer"
                     >
-                      Theo Tháng (12 Tháng Năm {selectedYear})
+                      Theo Tháng (4 Tháng · {activeMonthWindow.shortLabel}/{selectedYear})
                     </Button>
+                    {productPeriodMode === 'MONTH' && (
+                      <div className="inline-flex items-center gap-0.5 rounded-lg border bg-muted/60 p-0.5 text-xs">
+                        {MONTH_WINDOWS.map((win) => (
+                          <button
+                            key={win.id}
+                            type="button"
+                            onClick={() => {
+                              setMonthWindowIdx(win.id);
+                              setPeriodFocus('ALL');
+                            }}
+                            className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                              monthWindowIdx === win.id
+                                ? 'bg-primary text-primary-foreground shadow-2xs'
+                                : 'text-muted-foreground hover:text-foreground'
+                            }`}
+                          >
+                            {win.shortLabel}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                     <Button
                       type="button"
                       size="sm"
                       variant={productPeriodMode === 'YEAR' ? 'default' : 'outline'}
-                      onClick={() => setProductPeriodMode('YEAR')}
+                      onClick={() => {
+                        setProductPeriodMode('YEAR');
+                        setPeriodFocus('ALL');
+                      }}
                       className="h-8 text-xs font-semibold cursor-pointer"
                     >
                       Theo Năm ({yearList[0]} – {yearList[2]})
@@ -1626,6 +1765,7 @@ export function PeriodicRevenueMatrix() {
                           size="sm"
                           onClick={() => {
                             setProductPeriodMode('QUARTER');
+                            setPeriodFocus('ALL');
                             setProductTopFilter('ALL');
                             setSelectedProductSpotlight('ALL');
                             setProductCategoryFilter('ALL');
@@ -1654,7 +1794,7 @@ export function PeriodicRevenueMatrix() {
                         {productPeriodMode === 'QUARTER'
                           ? `4 Quý Năm ${selectedYear}`
                           : productPeriodMode === 'MONTH'
-                            ? `12 Tháng Năm ${selectedYear}`
+                            ? `4 Tháng (${activeMonthWindow.label}) Năm ${selectedYear}`
                             : `So sánh theo Năm (${yearList[0]} – ${yearList[2]})`}
                       </h3>
                       <p className="text-[11px] text-muted-foreground mt-0.5">
@@ -1682,9 +1822,9 @@ export function PeriodicRevenueMatrix() {
                           )}
 
                           {productPeriodMode === 'MONTH' &&
-                            Array.from({ length: 12 }, (_, i) => (
-                              <th key={i} className="p-2 text-right whitespace-nowrap">
-                                T{i + 1}
+                            activeMonthWindow.months.map((mIdx) => (
+                              <th key={mIdx} className="px-2 py-2.5 text-right whitespace-nowrap">
+                                Tháng {mIdx + 1}
                               </th>
                             ))}
 
@@ -1705,7 +1845,6 @@ export function PeriodicRevenueMatrix() {
                         <tr className="bg-primary/10 font-black border-b-2 border-primary/20 text-xs">
                           <td className="px-2.5 py-2.5 uppercase font-extrabold text-primary">
                             <div className="flex items-center gap-1.5">
-                              <span className="font-mono">∑</span>
                               <span>TỔNG ({filteredProductMatrix.length} SP)</span>
                             </div>
                             <div className="text-[10px] font-semibold text-primary/80 normal-case">
@@ -1731,12 +1870,12 @@ export function PeriodicRevenueMatrix() {
                           )}
 
                           {productPeriodMode === 'MONTH' &&
-                            matrixTotals.months.map((mVal, i) => (
+                            activeMonthWindow.months.map((mIdx) => (
                               <td
-                                key={i}
-                                className="p-2 text-right font-mono font-bold text-stone-900 whitespace-nowrap"
+                                key={mIdx}
+                                className="px-2 py-2.5 text-right font-mono font-bold text-stone-900 whitespace-nowrap"
                               >
-                                {formatCompactVND(mVal)}
+                                {formatVND(matrixTotals.months[mIdx] || 0)}
                               </td>
                             ))}
 
@@ -1838,18 +1977,21 @@ export function PeriodicRevenueMatrix() {
                               )}
 
                               {productPeriodMode === 'MONTH' &&
-                                row.monthRevenue.map((mVal, i) => (
-                                  <td
-                                    key={i}
-                                    className="p-2 text-right font-mono font-medium whitespace-nowrap"
-                                  >
-                                    {mVal > 0 ? (
-                                      formatCompactVND(mVal)
-                                    ) : (
-                                      <span className="text-stone-300">0 ₫</span>
-                                    )}
-                                  </td>
-                                ))}
+                                activeMonthWindow.months.map((mIdx) => {
+                                  const mVal = row.monthRevenue[mIdx] || 0;
+                                  return (
+                                    <td
+                                      key={mIdx}
+                                      className="px-2 py-2 text-right font-mono whitespace-nowrap"
+                                    >
+                                      {mVal > 0 ? (
+                                        formatVND(mVal)
+                                      ) : (
+                                        <span className="text-stone-300">0 ₫</span>
+                                      )}
+                                    </td>
+                                  );
+                                })}
 
                               {productPeriodMode === 'YEAR' &&
                                 yearList.map((y) => {
@@ -1900,12 +2042,12 @@ export function PeriodicRevenueMatrix() {
                           )}
 
                           {productPeriodMode === 'MONTH' &&
-                            matrixTotals.months.map((mVal, i) => (
+                            activeMonthWindow.months.map((mIdx) => (
                               <td
-                                key={i}
-                                className="p-2 text-right font-mono text-stone-900 whitespace-nowrap"
+                                key={mIdx}
+                                className="px-2 py-2.5 text-right font-mono text-stone-900 whitespace-nowrap"
                               >
-                                {formatCompactVND(mVal)}
+                                {formatVND(matrixTotals.months[mIdx] || 0)}
                               </td>
                             ))}
 
@@ -1943,22 +2085,29 @@ export function PeriodicRevenueMatrix() {
                         <h3 className="text-sm font-bold text-foreground">
                           {filteredProductMatrix.length === 1
                             ? `Biểu đồ: ${filteredProductMatrix[0].productName}`
-                            : productPeriodMode === 'QUARTER'
-                              ? productTopFilter === 'TOP_5'
-                                ? 'Top 5 sản phẩm theo kỳ'
-                                : productTopFilter === 'TOP_10'
-                                  ? 'Top 10 sản phẩm theo kỳ'
-                                  : `Tất cả sản phẩm theo kỳ (${filteredProductMatrix.length} SP)`
-                              : `Biểu đồ Sản phẩm (${productPeriodMode === 'MONTH'
-                                ? `12 Tháng/${selectedYear}`
-                                : `${yearList[0]}–${yearList[2]}`
-                              })`}
+                            : (() => {
+                                const periodSuffix =
+                                  productPeriodMode === 'QUARTER'
+                                    ? `4 Quý/${selectedYear}`
+                                    : productPeriodMode === 'MONTH'
+                                      ? `${activeMonthWindow.shortLabel}/${selectedYear}`
+                                      : `${yearList[0]}–${yearList[2]}`;
+                                if (productTopFilter === 'TOP_5') {
+                                  return `Top 5 sản phẩm theo kỳ (${periodSuffix})`;
+                                }
+                                if (productTopFilter === 'TOP_10') {
+                                  return `Top 10 sản phẩm theo kỳ (${periodSuffix})`;
+                                }
+                                return `Tất cả sản phẩm theo kỳ (${filteredProductMatrix.length} SP · ${periodSuffix})`;
+                              })()}
                         </h3>
                       </div>
                       <p className="text-[11px] text-muted-foreground mt-0.5">
                         {filteredProductMatrix.length === 1
-                          ? `Biến động ${productChartMetric === 'REVENUE' ? 'doanh thu' : 'số ly'} theo từng kỳ · Năm ${selectedYear}`
-                          : `Xếp theo ${productChartMetric === 'REVENUE' ? 'doanh thu' : 'số ly bán'} trong từng kỳ · Đơn vị ${productChartMetric === 'REVENUE' ? 'VND' : 'ly'}`}
+                          ? productPeriodMode === 'YEAR'
+                            ? `Biến động ${productChartMetric === 'REVENUE' ? 'doanh thu' : 'số ly'} qua các năm (${yearList[0]} – ${yearList[2]})`
+                            : `Biến động ${productChartMetric === 'REVENUE' ? 'doanh thu' : 'số ly'} theo từng ${productPeriodMode === 'MONTH' ? 'tháng' : 'quý'} · Năm ${selectedYear}`
+                          : `Xếp theo ${productChartMetric === 'REVENUE' ? 'doanh thu' : 'số ly bán'} trong từng ${productPeriodMode === 'QUARTER' ? 'quý' : productPeriodMode === 'MONTH' ? 'tháng' : 'năm'} · Đơn vị ${productChartMetric === 'REVENUE' ? 'VND' : 'ly'}`}
                       </p>
                     </div>
 
@@ -1998,38 +2147,48 @@ export function PeriodicRevenueMatrix() {
                     </div>
                   </div>
 
-                  {/* Khung Biểu đồ Cột Recharts — VỪA KHÍT 100% KHUNG, KHÔNG CUỘN NGANG */}
+                  {/* Khung Biểu đồ Cột Recharts — ĐỒNG BỘ CHO CẢ QUÝ / THÁNG / NĂM */}
                   <div className="p-4 bg-card space-y-3">
-                    {filteredProductMatrix.length > 1 && productPeriodMode === 'QUARTER' && (
+                    {filteredProductMatrix.length > 1 && (
                       <div className="flex flex-wrap items-center justify-between gap-1.5">
                         <div className="flex flex-wrap items-center gap-1 bg-muted/60 p-0.5 rounded-lg border">
-                          {(
-                            [
-                              {
-                                id: 'ALL',
-                                label:
-                                  productTopFilter === 'TOP_5'
-                                    ? '4 Quý (Top 5)'
-                                    : productTopFilter === 'TOP_10'
-                                      ? '4 Quý (Top 10)'
-                                      : '4 Quý (Tất cả)',
-                              },
-                              { id: 'Q1', label: 'Quý 1' },
-                              { id: 'Q2', label: 'Quý 2' },
-                              { id: 'Q3', label: 'Quý 3' },
-                              { id: 'Q4', label: 'Quý 4' },
-                            ] as const
-                          ).map((tab) => (
-                            <button
-                              key={tab.id}
-                              type="button"
-                              onClick={() => setQuarterFocus(tab.id)}
-                              className={`px-2 py-0.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${quarterFocus === tab.id
+                          <button
+                            type="button"
+                            onClick={() => setPeriodFocus('ALL')}
+                            className={`px-2 py-0.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                              periodFocus === 'ALL'
                                 ? 'bg-primary text-primary-foreground shadow-2xs'
                                 : 'text-muted-foreground hover:text-foreground'
-                                }`}
+                            }`}
+                          >
+                            {(() => {
+                              const scopeText =
+                                productPeriodMode === 'QUARTER'
+                                  ? '4 Quý'
+                                  : productPeriodMode === 'MONTH'
+                                    ? `4 Tháng (${activeMonthWindow.shortLabel})`
+                                    : `${yearList.length} Năm`;
+                              const topText =
+                                productTopFilter === 'TOP_5'
+                                  ? 'Top 5'
+                                  : productTopFilter === 'TOP_10'
+                                    ? 'Top 10'
+                                    : 'Tất cả';
+                              return `${scopeText} (${topText})`;
+                            })()}
+                          </button>
+                          {periodDefinitions.map((tab) => (
+                            <button
+                              key={tab.key}
+                              type="button"
+                              onClick={() => setPeriodFocus(tab.key)}
+                              className={`px-2 py-0.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                                periodFocus === tab.key
+                                  ? 'bg-primary text-primary-foreground shadow-2xs'
+                                  : 'text-muted-foreground hover:text-foreground'
+                              }`}
                             >
-                              {tab.label}
+                              {tab.tabLabel}
                             </button>
                           ))}
                         </div>
@@ -2046,22 +2205,25 @@ export function PeriodicRevenueMatrix() {
                         <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
                           Chưa có số liệu sản phẩm để vẽ biểu đồ.
                         </div>
-                      ) : filteredProductMatrix.length > 1 &&
-                        productPeriodMode === 'QUARTER' &&
-                        quarterFocus === 'ALL' ? (
+                      ) : filteredProductMatrix.length > 1 && !activeFocusedPeriod ? (
                         <ResponsiveContainer width="100%" height="100%">
                           <BarChart
-                            data={quarterRankedData}
+                            data={periodRankedData}
                             margin={{ top: 10, right: 8, left: 0, bottom: 4 }}
-                            barCategoryGap={maxQuarterBars > 6 ? '14%' : '22%'}
-                            barGap={maxQuarterBars > 6 ? 1 : 2}
+                            barCategoryGap={maxPeriodBars > 6 ? '14%' : '22%'}
+                            barGap={maxPeriodBars > 6 ? 1 : 2}
                           >
                             <CartesianGrid strokeDasharray="3 3" vertical={false} strokeOpacity={0.5} />
                             <XAxis
                               dataKey="name"
+                              interval={0}
                               axisLine={{ stroke: '#cbd5e1' }}
                               tickLine={false}
-                              tick={{ fontSize: 11, fontWeight: 600, fill: '#334155' }}
+                              tick={{
+                                fontSize: 11,
+                                fontWeight: 600,
+                                fill: '#334155',
+                              }}
                             />
                             <YAxis
                               width={52}
@@ -2074,13 +2236,13 @@ export function PeriodicRevenueMatrix() {
                             />
                             <Tooltip
                               cursor={{ fill: 'rgba(148, 163, 184, 0.12)' }}
-                              content={({ active, payload, label }) => {
+                              content={({ active, payload }) => {
                                 if (!active || !payload?.length) return null;
-                                const row = payload[0]?.payload as (typeof quarterRankedData)[number] | undefined;
+                                const row = payload[0]?.payload as (typeof periodRankedData)[number] | undefined;
                                 if (!row) return null;
                                 return (
                                   <div className="rounded-lg border bg-popover px-3 py-2 text-xs shadow-md space-y-1.5 max-h-64 overflow-y-auto">
-                                    <p className="font-bold text-foreground border-b pb-1">{label}</p>
+                                    <p className="font-bold text-foreground border-b pb-1">{row.fullLabel}</p>
                                     {row.items.length === 0 ? (
                                       <p className="text-muted-foreground italic">Chưa có doanh số</p>
                                     ) : (
@@ -2110,21 +2272,22 @@ export function PeriodicRevenueMatrix() {
                                 );
                               }}
                             />
-                            {Array.from({ length: maxQuarterBars }, (_, rIdx) => {
+                            {Array.from({ length: maxPeriodBars }, (_, rIdx) => {
                               const rank = rIdx + 1;
                               const dataKey = `rank${rank}`;
                               const nameKey = `rank${rank}Name`;
                               const rankColor = RANK_COLORS[rIdx % RANK_COLORS.length];
+                              const maxBarWidth = maxPeriodBars > 8 ? 14 : 24;
                               return (
                                 <Bar
                                   key={dataKey}
                                   dataKey={dataKey}
                                   fill={rankColor}
                                   radius={[3, 3, 0, 0]}
-                                  maxBarSize={maxQuarterBars > 8 ? 14 : 24}
+                                  maxBarSize={maxBarWidth}
                                 >
-                                  {quarterRankedData.map((q) => {
-                                    const prodName = String(q[nameKey] || '');
+                                  {periodRankedData.map((p) => {
+                                    const prodName = String(p[nameKey] || '');
                                     const opacity = hoveredProduct
                                       ? prodName === hoveredProduct
                                         ? 1
@@ -2132,7 +2295,7 @@ export function PeriodicRevenueMatrix() {
                                       : 1;
                                     return (
                                       <Cell
-                                        key={`${q.name}-${dataKey}`}
+                                        key={`${p.key}-${dataKey}`}
                                         fill={rankColor}
                                         fillOpacity={opacity}
                                         onMouseEnter={() => {
@@ -2147,17 +2310,15 @@ export function PeriodicRevenueMatrix() {
                             })}
                           </BarChart>
                         </ResponsiveContainer>
-                      ) : filteredProductMatrix.length > 1 &&
-                        productPeriodMode === 'QUARTER' &&
-                        quarterFocus !== 'ALL' ? (
-                        singleQuarterChartData.length === 0 ? (
+                      ) : filteredProductMatrix.length > 1 && activeFocusedPeriod ? (
+                        singlePeriodChartData.length === 0 ? (
                           <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
-                            {`Quý ${quarterFocus.replace('Q', '')} chưa có doanh số bán hàng.`}
+                            {`${activeFocusedPeriod.fullLabel} chưa có doanh số bán hàng.`}
                           </div>
                         ) : (
                           <ResponsiveContainer width="100%" height="100%">
                             <BarChart
-                              data={singleQuarterChartData}
+                              data={singlePeriodChartData}
                               layout="vertical"
                               margin={{ top: 4, right: 16, left: 8, bottom: 4 }}
                             >
@@ -2184,7 +2345,7 @@ export function PeriodicRevenueMatrix() {
                                 ]}
                               />
                               <Bar dataKey="value" radius={[0, 4, 4, 0]} barSize={18}>
-                                {singleQuarterChartData.map((entry) => (
+                                {singlePeriodChartData.map((entry) => (
                                   <Cell
                                     key={entry.fullName}
                                     fill={productColorMap.get(entry.fullName) || '#1d5bbf'}
@@ -2236,55 +2397,61 @@ export function PeriodicRevenueMatrix() {
                       )}
                     </div>
 
-                    {/* CHÚ GIẢI 4 CỘT THEO TỪNG QUÝ (GIỐNG MẪU: Quý 1 | Quý 2 | Quý 3 | Quý 4) */}
-                    {filteredProductMatrix.length > 1 &&
-                      productPeriodMode === 'QUARTER' &&
-                      quarterFocus === 'ALL' && (
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t text-[11px] max-h-56 overflow-y-auto">
-                          {quarterRankedData.map((q) => (
-                            <div key={q.name} className="space-y-1.5 min-w-0">
-                              <p className="font-bold text-foreground text-xs">{q.name}</p>
-                              {q.items.length === 0 ? (
-                                <p className="text-[11px] text-muted-foreground/70 italic">
-                                  Chưa có số liệu
-                                </p>
-                              ) : (
-                                <ul className="space-y-1">
-                                  {q.items.map((item) => {
-                                    const isActive = hoveredProduct === item.productName;
-                                    return (
-                                      <li
-                                        key={item.productName}
-                                        onMouseEnter={() => setHoveredProduct(item.productName)}
-                                        onMouseLeave={() => setHoveredProduct(null)}
-                                        onClick={() =>
-                                          setSelectedProductSpotlight(item.productName)
-                                        }
-                                        className={`flex items-start gap-1.5 cursor-pointer rounded px-0.5 transition-colors ${isActive
+                    {/* CHÚ GIẢI XẾP HẠNG THEO TỪNG KỲ (ĐỒNG BỘ CHO QUÝ / 4 THÁNG / NĂM) */}
+                    {filteredProductMatrix.length > 1 && !activeFocusedPeriod && (
+                      <div
+                        className={`grid gap-3 pt-3 border-t text-[11px] max-h-56 overflow-y-auto ${
+                          productPeriodMode === 'YEAR'
+                            ? 'grid-cols-1 sm:grid-cols-3'
+                            : 'grid-cols-2 sm:grid-cols-4'
+                        }`}
+                      >
+                        {periodRankedData.map((p) => (
+                          <div key={p.key} className="space-y-1.5 min-w-0">
+                            <p className="font-bold text-foreground text-xs">{p.fullLabel}</p>
+                            {p.items.length === 0 ? (
+                              <p className="text-[11px] text-muted-foreground/70 italic">
+                                Chưa có số liệu
+                              </p>
+                            ) : (
+                              <ul className="space-y-1">
+                                {p.items.map((item) => {
+                                  const isActive = hoveredProduct === item.productName;
+                                  return (
+                                    <li
+                                      key={item.productName}
+                                      onMouseEnter={() => setHoveredProduct(item.productName)}
+                                      onMouseLeave={() => setHoveredProduct(null)}
+                                      onClick={() =>
+                                        setSelectedProductSpotlight(item.productName)
+                                      }
+                                      className={`flex items-start gap-1.5 cursor-pointer rounded px-0.5 transition-colors ${
+                                        isActive
                                           ? 'text-primary font-semibold bg-primary/10'
                                           : 'text-muted-foreground hover:text-foreground'
-                                          }`}
-                                        title={`${item.productName}: ${productChartMetric === 'REVENUE'
+                                      }`}
+                                      title={`${item.productName}: ${
+                                        productChartMetric === 'REVENUE'
                                           ? formatVND(item.val)
                                           : `${item.val} ly`
-                                          }`}
-                                      >
-                                        <span
-                                          className="h-2.5 w-2.5 rounded-2xs shrink-0 mt-0.5"
-                                          style={{ backgroundColor: item.color }}
-                                        />
-                                        <span className="leading-tight line-clamp-2">
-                                          {item.productName}
-                                        </span>
-                                      </li>
-                                    );
-                                  })}
-                                </ul>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                                      }`}
+                                    >
+                                      <span
+                                        className="h-2.5 w-2.5 rounded-2xs shrink-0 mt-0.5"
+                                        style={{ backgroundColor: item.color }}
+                                      />
+                                      <span className="leading-tight line-clamp-2">
+                                        {item.productName}
+                                      </span>
+                                    </li>
+                                  );
+                                })}
+                              </ul>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   {/* Thanh chỉ số tóm tắt gọn ở chân Card Biểu đồ */}
@@ -2306,9 +2473,30 @@ export function PeriodicRevenueMatrix() {
                       </span>
                     </div>
                     <div>
-                      <span className="text-[10px] text-muted-foreground block">Quý cao nhất</span>
+                      <span className="text-[10px] text-muted-foreground block">
+                        {productPeriodMode === 'QUARTER'
+                          ? 'Quý cao nhất'
+                          : productPeriodMode === 'MONTH'
+                            ? 'Tháng cao nhất'
+                            : 'Năm cao nhất'}
+                      </span>
                       <span className="font-bold text-blue-600">
                         {(() => {
+                          if (productPeriodMode === 'MONTH') {
+                            const mArr = activeMonthWindow.months
+                              .map((mIdx) => ({
+                                name: `Tháng ${mIdx + 1}`,
+                                val: matrixTotals.months[mIdx] || 0,
+                              }))
+                              .sort((a, b) => b.val - a.val);
+                            return mArr[0]?.val > 0 ? mArr[0].name : '—';
+                          }
+                          if (productPeriodMode === 'YEAR') {
+                            const yArr = yearList
+                              .map((y) => ({ name: `Năm ${y}`, val: matrixTotals.years[y] || 0 }))
+                              .sort((a, b) => b.val - a.val);
+                            return yArr[0]?.val > 0 ? yArr[0].name : '—';
+                          }
                           const qArr = [
                             { name: 'Quý 1', val: matrixTotals.q1 },
                             { name: 'Quý 2', val: matrixTotals.q2 },

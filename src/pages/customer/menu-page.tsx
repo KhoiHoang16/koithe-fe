@@ -2,7 +2,7 @@ import { useReducer, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Star, Loader2, ShoppingCart } from 'lucide-react';
+import { CupSoda, Loader2, RotateCcw, ShoppingCart, Sparkles, Star, X } from 'lucide-react';
 import { Button } from '@/shared/components/ui/button';
 import { ErrorState } from '@/shared/components/feedback/error-state';
 import { Badge } from '@/shared/components/ui/badge';
@@ -67,9 +67,21 @@ export function MenuPage() {
     (!categoryIds.length || categoryIds.includes(product.danhMucId) !== excludeCategories) &&
     (!flavors.length || matchesFlavor(product.tenSanPham, flavors) !== excludeFlavors)) : content;
   const totalPages = localFacets ? Math.ceil(filtered.length / pageSize) : productsQuery.data?.totalPages ?? 0;
+  const totalMatchedCount = localFacets
+    ? filtered.length
+    : (productsQuery.data?.totalElements ?? content.length);
   const products = localFacets ? filtered.slice(search.page * pageSize, (search.page + 1) * pageSize) : content;
 
-  const clearFilters = () => {
+  const hasActiveSearch = Boolean(
+    search.applied.search ||
+      (search.applied.keywords && search.applied.keywords.length > 0) ||
+      search.applied.maxPrice !== undefined,
+  );
+  const hasAnyFilter = categoryIds.length > 0 || flavors.length > 0 || hasActiveSearch;
+
+  const resetAllFilters = () => {
+    setCategoryIds([]);
+    setExcludeCategories(false);
     setFlavors([]);
     setExcludeFlavors(false);
     dispatch({ type: 'clear' });
@@ -163,27 +175,80 @@ export function MenuPage() {
           MAIN CONTENT AREA (2-Column CHAGEE Style)
           ============================================================ */}
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10">
           {/* ============================================================
               LEFT COLUMN: CÁC DÒNG TRÀ CHÍNH & TÌM KIẾM
               ============================================================ */}
           <aside className="min-w-0 lg:col-span-4 xl:col-span-3">
-            <div className="lg:sticky lg:top-24 space-y-8">
+            <div className="lg:sticky lg:top-24 rounded-3xl border border-white/90 bg-white/85 p-5 sm:p-6 shadow-[0_12px_36px_rgba(31,61,48,0.07)] backdrop-blur-md space-y-5">
               {/* Heading */}
-              <div>
-                <h2 className="text-2xl sm:text-3xl font-black text-foreground tracking-tight leading-tight uppercase font-sans">
-                  CÁC DÒNG<br />TRÀ CHÍNH
-                </h2>
-                <div className="w-12 h-0.5 bg-primary mt-3" />
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary mb-1">
+                    Khám phá thực đơn
+                  </p>
+                  <h2 className="text-xl sm:text-2xl font-black text-foreground tracking-tight leading-tight uppercase font-sans">
+                    CÁC DÒNG TRÀ CHÍNH
+                  </h2>
+                  <div className="w-10 h-1 rounded-full bg-primary mt-2.5" />
+                </div>
+                {hasAnyFilter && (
+                  <button
+                    type="button"
+                    onClick={resetAllFilters}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-stone-200 bg-stone-50/90 px-2.5 py-1 text-xs font-medium text-stone-600 transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-primary"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    Đặt lại
+                  </button>
+                )}
               </div>
 
-              <MenuSearchControls state={search} dispatch={dispatch} onClear={clearFilters} />
+              <MenuSearchControls
+                state={search}
+                dispatch={dispatch}
+                onClear={() => dispatch({ type: 'clear' })}
+              />
 
-              <FacetChoices title="Dòng đồ uống" options={categories.map((cat) => ({ value: cat.id, label: cat.tenDanhMuc }))}
-                selected={categoryIds} toggle={toggleCategory} exclude={excludeCategories}
-                onExcludeChange={(value) => { setExcludeCategories(value); dispatch({ type: 'page', value: 0 }); }} />
-              <FacetChoices title="Hương vị" options={flavorOptions} selected={flavors} toggle={toggleFlavor}
-                exclude={excludeFlavors} onExcludeChange={(value) => { setExcludeFlavors(value); dispatch({ type: 'page', value: 0 }); }} />
+              <div className="border-t border-stone-200/75 pt-5">
+                <FacetChoices
+                  title="Dòng đồ uống"
+                  icon={<CupSoda className="h-4 w-4" />}
+                  options={categories.map((cat) => ({ value: cat.id, label: cat.tenDanhMuc }))}
+                  selected={categoryIds}
+                  toggle={toggleCategory}
+                  exclude={excludeCategories}
+                  onExcludeChange={(value) => {
+                    setExcludeCategories(value);
+                    dispatch({ type: 'page', value: 0 });
+                  }}
+                  onReset={() => {
+                    setCategoryIds([]);
+                    setExcludeCategories(false);
+                    dispatch({ type: 'page', value: 0 });
+                  }}
+                />
+              </div>
+
+              <div className="border-t border-stone-200/75 pt-5">
+                <FacetChoices
+                  title="Hương vị"
+                  icon={<Sparkles className="h-4 w-4" />}
+                  options={flavorOptions}
+                  selected={flavors}
+                  toggle={toggleFlavor}
+                  exclude={excludeFlavors}
+                  onExcludeChange={(value) => {
+                    setExcludeFlavors(value);
+                    dispatch({ type: 'page', value: 0 });
+                  }}
+                  onReset={() => {
+                    setFlavors([]);
+                    setExcludeFlavors(false);
+                    dispatch({ type: 'page', value: 0 });
+                  }}
+                />
+              </div>
             </div>
           </aside>
 
@@ -191,19 +256,93 @@ export function MenuPage() {
               RIGHT COLUMN: LƯỚI SẢN PHẨM
               ============================================================ */}
           <main className="lg:col-span-8 xl:col-span-9">
+            {(hasAnyFilter || productsQuery.isSuccess) && (
+              <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/85 bg-white/80 px-4 py-3 backdrop-blur-md shadow-sm">
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <span className="inline-flex items-center gap-2 font-medium text-stone-600">
+                    <span className="h-2 w-2 rounded-full bg-primary" />
+                    Hiển thị <strong className="font-bold text-foreground">{totalMatchedCount}</strong> thức uống
+                  </span>
+                  {hasAnyFilter && <span className="hidden sm:inline text-stone-300">|</span>}
+                  {categories
+                    .filter((cat) => categoryIds.includes(cat.id))
+                    .map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => toggleCategory(cat.id)}
+                        aria-label={`Bỏ dòng ${cat.tenDanhMuc}`}
+                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                          excludeCategories
+                            ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+                            : 'border-primary/25 bg-primary/10 text-primary hover:bg-primary/15'
+                        }`}
+                      >
+                        <span>{excludeCategories ? `Trừ: ${cat.tenDanhMuc}` : cat.tenDanhMuc}</span>
+                        <X className="h-3 w-3" />
+                      </button>
+                    ))}
+                  {flavors.map((flavor) => (
+                    <button
+                      key={flavor}
+                      type="button"
+                      onClick={() => toggleFlavor(flavor)}
+                      aria-label={`Bỏ vị ${flavor}`}
+                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                        excludeFlavors
+                          ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+                          : 'border-primary/25 bg-primary/10 text-primary hover:bg-primary/15'
+                      }`}
+                    >
+                      <span>{excludeFlavors ? `Trừ vị: ${flavor}` : `Vị ${flavor}`}</span>
+                      <X className="h-3 w-3" />
+                    </button>
+                  ))}
+                  {search.applied.search && (
+                    <button
+                      type="button"
+                      onClick={() => dispatch({ type: 'input', value: '' })}
+                      aria-label="Xóa từ khóa tìm kiếm"
+                      className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15"
+                    >
+                      <span>Tìm: &ldquo;{search.applied.search}&rdquo;</span>
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                  {((search.applied.keywords?.length ?? 0) > 0 || search.applied.maxPrice !== undefined) && (
+                    <button
+                      type="button"
+                      onClick={() => dispatch({ type: 'clear' })}
+                      aria-label="Xóa bộ lọc nâng cao"
+                      className="inline-flex items-center gap-1 rounded-full border border-primary/25 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary hover:bg-primary/15"
+                    >
+                      <span>
+                        {[
+                          search.applied.keywords?.length
+                            ? `${search.applied.matchMode === 'ALL' ? 'Đủ từ' : 'Từ khóa'}: ${search.applied.keywords.join(', ')}`
+                            : null,
+                          search.applied.maxPrice !== undefined
+                            ? `≤ ${formatCurrency(search.applied.maxPrice)}`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' • ')}
+                      </span>
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
 
-            {(flavors.length > 0 || categoryIds.length > 0 || excludeCategories || excludeFlavors) && (
-              <div className="mb-5 flex flex-wrap items-center gap-2 text-sm">
-                {(flavors.length > 0 || categoryIds.length > 0) && <span className="text-muted-foreground">Đang lọc theo</span>}
-                {categories.filter((cat) => categoryIds.includes(cat.id)).map((cat) => (
-                  <Button key={cat.id} variant="outline" size="sm" className="rounded-full" onClick={() => toggleCategory(cat.id)}
-                    aria-label={`Bỏ dòng ${cat.tenDanhMuc}`}>{excludeCategories && 'Ẩn dòng: '}{cat.tenDanhMuc} ×</Button>
-                ))}
-                {flavors.map((flavor) => (
-                  <Button key={flavor} variant="outline" size="sm" className="rounded-full" onClick={() => toggleFlavor(flavor)}
-                    aria-label={`Bỏ vị ${flavor}`}>{excludeFlavors && 'Ẩn vị: '}{flavor} ×</Button>
-                ))}
-                <Button variant="ghost" size="sm" onClick={() => { setCategoryIds([]); setExcludeCategories(false); clearFilters(); }}>Đặt lại tất cả</Button>
+                {hasAnyFilter && (
+                  <button
+                    type="button"
+                    onClick={resetAllFilters}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-stone-500 transition-colors hover:text-primary"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Xóa tất cả
+                  </button>
+                )}
               </div>
             )}
 
@@ -293,7 +432,7 @@ export function MenuPage() {
             )}
 
             {productsQuery.isSuccess && products.length === 0 && (
-              <div className="text-center py-20 bg-neutral-50 rounded-2xl border border-dashed border-neutral-200">
+              <div className="text-center py-20 bg-white/85 backdrop-blur-md rounded-3xl border border-dashed border-stone-200 shadow-sm">
                 <div className="text-5xl mb-3">🔍</div>
                 <h4 className="text-base font-semibold text-foreground">
                   Không tìm thấy đồ uống phù hợp
@@ -301,7 +440,9 @@ export function MenuPage() {
                 <p className="text-neutral-500 text-sm mt-1">
                   Vui lòng thử tìm kiếm với từ khóa khác hoặc chọn dòng trà khác
                 </p>
-                <Button variant="outline" size="sm" className="mt-4 rounded-full" onClick={clearFilters}>Xóa bộ lọc</Button>
+                <Button variant="outline" size="sm" className="mt-4 rounded-full" onClick={resetAllFilters}>
+                  Xóa bộ lọc
+                </Button>
               </div>
             )}
             {productsQuery.isSuccess && totalPages > 0 && (
