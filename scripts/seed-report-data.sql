@@ -46,7 +46,7 @@ SELECT setval('khach_hang_id_seq', (SELECT COALESCE(MAX(id), 1) FROM khach_hang)
 UPDATE bien_the_san_pham SET so_luong_ton = 280, con_hang = TRUE WHERE deleted_at IS NULL;
 UPDATE topping SET so_luong_ton = 350, con_hang = TRUE WHERE deleted_at IS NULL;
 
--- 4. Bổ sung phiếu nhập kho mẫu cho 4 Quý năm 2026
+-- 4. Bổ sung phiếu nhập kho mẫu cho 4 Quý năm 2026 
 DELETE FROM phieu_nhap_hang WHERE ma_phieu_nhap LIKE 'PN-2026-00%';
 
 INSERT INTO phieu_nhap_hang (ma_phieu_nhap, ma_nha_cung_cap, ma_nguoi_nhap, tong_tien, ghi_chu, trang_thai, ngay_nhap, created_at, updated_at)
