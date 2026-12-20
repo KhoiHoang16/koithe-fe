@@ -35,6 +35,17 @@ function formatVND(amount: number) {
   return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(amount);
 }
 
+function formatDate(iso?: string) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return new Intl.DateTimeFormat('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  }).format(d);
+}
+
 const STATUS_OPTIONS: { id: OrderStatus | 'ALL'; label: string; color?: string }[] = [
   { id: 'ALL', label: 'Tất cả đơn' },
   { id: 'PENDING', label: 'Chờ xác nhận', color: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' },
@@ -373,9 +384,9 @@ export function OrdersPage() {
       </Card>
 
       {/* Master-Detail Split Layout: DSHD (Left) & CTHD (Right) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* LEFT: DSHD - Danh sách hóa đơn / đơn hàng */}
-        <Card className="lg:col-span-7 overflow-hidden border">
+        <Card className="lg:col-span-7 xl:col-span-8 overflow-hidden border">
           <div className="flex items-center justify-between px-4 py-3 border-b bg-muted/30">
             <div className="flex items-center gap-2">
               <ShoppingBag className="h-4 w-4 text-primary" />
@@ -395,16 +406,19 @@ export function OrdersPage() {
             <table className="w-full text-left text-xs">
               <thead className="bg-muted/50 border-b text-muted-foreground font-semibold">
                 <tr>
-                  <th className="p-3">Mã HĐ</th>
-                  <th className="p-3">Khách hàng</th>
-                  <th className="p-3">Tổng tiền</th>
-                  <th className="p-3 text-right">Chi tiết</th>
+                  <th className="px-3 py-3 whitespace-nowrap">Mã HĐ</th>
+                  <th className="px-2.5 py-3 whitespace-nowrap">Ngày tạo</th>
+                  <th className="px-2.5 py-3 text-right whitespace-nowrap">Tiền hàng</th>
+                  <th className="px-2.5 py-3 text-right whitespace-nowrap">Tiền giảm</th>
+                  <th className="px-2.5 py-3 text-right whitespace-nowrap">Tổng tiền</th>
+                  <th className="px-3 py-3 whitespace-nowrap">Khách hàng</th>
+                  <th className="px-3 py-3 text-right whitespace-nowrap">Chi tiết</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
                 {filteredOrders.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="p-8 text-center text-muted-foreground">
+                    <td colSpan={7} className="p-8 text-center text-muted-foreground">
                       Không có đơn hàng nào khớp bộ lọc tìm kiếm.
                     </td>
                   </tr>
@@ -421,18 +435,37 @@ export function OrdersPage() {
                           : 'hover:bg-muted/30'
                           }`}
                       >
-                        <td className="p-3 font-mono font-bold text-primary">
+                        <td className="px-3 py-2.5 font-mono font-bold text-primary whitespace-nowrap">
                           <div className="flex items-center gap-1.5">
                             {isSelected && <span className="h-2 w-2 rounded-full bg-primary shrink-0" />}
                             <span>{o.maDonHang}</span>
                           </div>
                         </td>
-                        <td className="p-3">
-                          <div className="font-bold text-foreground">{o.khachHangTen || 'Khách lẻ'}</div>
-                          <div className="text-[11px] text-muted-foreground">{o.soDienThoai}</div>
+                        <td className="px-2.5 py-2.5 text-muted-foreground whitespace-nowrap">
+                          {formatDate(o.createdAt)}
                         </td>
-                        <td className="p-3 font-bold text-foreground">{formatVND(o.tongThanhToan)}</td>
-                        <td className="p-3 text-right" onClick={(e) => e.stopPropagation()}>
+                        <td className="px-2.5 py-2.5 text-right font-mono text-foreground whitespace-nowrap">
+                          {formatVND(o.tongTienHang)}
+                        </td>
+                        <td
+                          className={`px-2.5 py-2.5 text-right font-mono whitespace-nowrap ${
+                            o.giamGia > 0 ? 'text-emerald-600 font-semibold' : 'text-muted-foreground'
+                          }`}
+                        >
+                          {formatVND(o.giamGia)}
+                        </td>
+                        <td className="px-2.5 py-2.5 text-right font-mono font-bold text-foreground whitespace-nowrap">
+                          {formatVND(o.tongThanhToan)}
+                        </td>
+                        <td className="px-3 py-2.5">
+                          <div className="font-semibold text-foreground line-clamp-1">
+                            {o.khachHangTen || 'Khách lẻ'}
+                          </div>
+                          {o.soDienThoai && (
+                            <div className="text-[11px] text-muted-foreground">{o.soDienThoai}</div>
+                          )}
+                        </td>
+                        <td className="px-3 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                           <Button
                             variant={isSelected ? 'default' : 'outline'}
                             size="sm"
@@ -453,7 +486,7 @@ export function OrdersPage() {
         </Card>
 
         {/* RIGHT: CTHD - Sub-form Chi tiết hóa đơn */}
-        <Card className="lg:col-span-5 border lg:sticky lg:top-4 overflow-hidden">
+        <Card className="lg:col-span-5 xl:col-span-4 border lg:sticky lg:top-4 overflow-hidden">
           <div className="flex items-center justify-between px-4 py-3 border-b bg-muted/30">
             <div className="flex items-center gap-2">
               <FileText className="h-4 w-4 text-primary" />
